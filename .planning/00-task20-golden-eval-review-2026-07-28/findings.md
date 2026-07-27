@@ -33,3 +33,54 @@
 - 当前结论：**不通过，返工后重新验收**。基础实现和测试运行正常，但 3 项 P1、2 项 P2 会让精度、人工保护或审计门禁产生不可信结果。
 - 00 不提交 Task 20 的未提交文件、不合并 main、不创建生产 policy、不启用自动保存。
 - 返工必须先为五项问题补 RED 测试，再做最小修复，同步设计、计划和 scoped planning；完成后暂存全部交付，运行 cached diff 门禁和完整回归，再交 00。
+
+## 二次验收待核
+
+- Task 20 汇报五项缺陷均已修复，目标测试从 13 项增至 18 项；当前仅视为待独立复核的交付声明。
+- 10 个交付文件已暂存，未暂存和未跟踪文件均为 0；二次验收不代提交、不合并、不启用自动保存。
+- 需额外确认非有限 JSON 数值导致 canonical 哈希为空时是否强制失败，以及旧 `target_manual_classification` 字段是否应被严格拒绝。
+- 二次 staged 边界独立复核：10 个新增文件、1810 行，`git diff --cached --check` 通过，未见未暂存或未跟踪项。
+- 返工代码静态入口已确认：gold `target_state.manual_classification`、canonical 输入哈希、原始计数 `Fraction` 门禁、XXX/YYY 保留值校验均存在；是否完整 fail-closed 仍以独立探针为准。
+- 新增静态风险待探针：`canonical_sha256()` 对非有限 JSON 数值返回 `None`，而 gold/prediction 结构校验可能忽略携带该值的额外字段；必须确认不能出现输入指纹为空但 `gate_passed=true`。
+- 旧 prediction 字段 `target_manual_classification` 当前未被读取；需对照设计中的严格输入契约判断“忽略”还是“拒绝”才是预期行为。
+- 现有 18 项测试仅覆盖非有限 policy；`evaluate_page_recognition()` 未将空的 gold/predictions 哈希计入 hard failure，且 `_load_json()` 使用 Python 默认解析器会接受 `NaN`。该风险已形成可达静态路径，待内存与文件入口双探针确认。
+- 五项返工对应测试均存在：权威 gold 人工状态、完整输入哈希、原始分数门禁、非法 XXX、保留 YYY。
+- 设计明确 prediction 中旧人工状态字段即使出现也“不参与判断”；当前忽略行为符合契约，不列为缺陷。
+- 设计要求文件/JSON 失败必须 fail-closed，报告还必须绑定完整 gold/predictions SHA-256；因此文件入口接受非标准 `NaN/Infinity` 并可能产生空输入指纹仍是有效待验风险。
+- 独立探针已确认人工保护状态来自 gold，完整 gold/predictions 内容变化会改变各自 64 位哈希。
+- **新增缺陷已实证**：在 gold 的额外字段或 prediction 的 pending reason 注入 `NaN` 后，报告对应 SHA-256 为 `null`，但 `gate_passed=true` 且无 hard failure；模拟文件入口也接受 `NaN`、不返回 `invalid_json`。这破坏完整输入指纹和 fail-closed 文件契约。
+- 五项旧缺陷的独立探针现已全部通过：gold 权威人工状态阻断覆盖、gold/predictions 内容变更改变哈希、真实 2/3 低于阈值时失败、空白/保留/连字符 XXX 全部拒绝、gold/prediction 保留 YYY 全部拒绝。
+- 舍入探针证据：`correct_xxx_count=2`、`auto_save_count=3`、展示值 `0.666666666667`，仅产生 `gate:xxx_precision`，无 hard failure，证明门禁已基于原始分数。
+- 二次独立回归：目标测试 18/18、完整 Python 76/76、`server.py` 与评测模块编译通过，3 组 Node 回归全部通过。
+- CLI 正常夹具：退出码 0、`gate_passed=true`、`automatic_saving_enabled=false`、hard/gate failure 均为 0；policy/gold/predictions SHA-256 分别为 `57eab999...445e`、`d1b7a3f2...1a78`、`4a4a5ed3...f35`。
+- staged 最终门禁：10 个文件，缺失/额外/受保护/>1MB/二进制/链接/未暂存/未跟踪/worktree 数据文件均为 0，`git diff --cached --check` 退出 0。
+
+## 二次验收结论
+
+- 当前结论：**不通过，需再返工 1 项 P1 后三次验收**。五项原缺陷均已修复，自动化和交付边界均通过，但非 canonical gold/predictions 可在完整输入指纹为 `null` 时得到 `gate_passed=true`，核心审计门禁仍不可信。
+- 最小返工：先增加内存 API 与文件/CLI 的 RED，覆盖 gold/predictions 中 `NaN`、`Infinity`、`-Infinity`；再让非 canonical gold/predictions 产生稳定 hard failure，让文件入口按 `invalid_json` fail-closed。自动保存继续固定关闭。
+- 00 本轮不允许提交、不合并、不创建生产 policy、不接触正式数据。
+
+## 三次验收待核
+
+- Task 20 汇报已为 gold/predictions 的 `NaN`、`Infinity`、`-Infinity` 增加内存与文件/CLI 共 12 个 fail-closed 子场景；当前仅视为待独立复核声明。
+- 交付仍为原 10 个 staged 文件，新增总量从二次验收的 1810 行变为 1935 行；未提交、未合并。
+- main 当前仅有 00 的三份 scoped 验收记录未提交；本轮不代 Task 20 提交。
+- 静态审查确认修复范围最小：内存入口在报告构造前计算 gold/predictions canonical 哈希，空哈希分别加入稳定 hard failure；文件入口通过 `parse_constant` 将非标准常量映射为 `input:<类型>:invalid_json`。
+- 新增两项测试覆盖 gold/predictions × NaN/正 Infinity/负 Infinity：内存 6 个子场景与文件/CLI 6 个子场景，并检查自动保存关闭、空哈希或 invalid_json、CLI 退出码 1 和严格 JSON 报告。
+- 三次验收独立探针 12/12 通过：内存 6/6 均为空对应哈希、稳定 `not_canonical_json`、严格 JSON 报告和门禁失败；真实临时文件/CLI 6/6 均为对应 `invalid_json`、退出码 1，自动保存始终关闭。
+- 三次验收完整自动化：目标测试 20/20、完整 Python 78/78、`server.py` 与评测模块编译通过，3 组 Node 回归全部通过。
+- 正常 CLI 复核：退出码 0、`gate_passed=true`、`automatic_saving_enabled=false`、hard/gate failure 均为 0；policy/gold/predictions SHA-256 分别保持 `57eab999...445e`、`d1b7a3f2...1a78`、`4a4a5ed3...f35`。
+- 三次 staged 最终门禁：10 文件，缺失/额外/受保护/>1MB/二进制/链接/未暂存/未跟踪/worktree 数据文件均为 0，`git diff --cached --check` 退出 0。
+
+## 三次验收结论
+
+- **通过：允许 Task 20 自行提交。** 6 个内存非有限值场景和 6 个文件/CLI 场景均 fail-closed；五项先前缺陷继续通过；完整自动化、CLI 与交付边界均有独立证据。
+- 提交前后约束不变：仅提交当前 10 个 staged 文件；不合并 main；不创建生产 policy；不启用自动保存；不触碰正式数据。
+- Task 20 提交后必须返回提交哈希。00 将对该提交作最终范围审查，再决定是否合并 main。正式黄金集与生产 policy 仍未制定，属于后续阶段风险而非本提交阻塞项。
+
+## 提交审查
+
+- Task 20 提交 `a1a3aa4d8723c8fb6db391ad454b98cf6680a488`：父提交为验收基线 `079e6a63e8b33a0a77d1e426ba585539500f450e`，位于 `task/20-page-recognition`，主题为 `feat: add page recognition evaluation gate`。
+- 提交差异恰为三次验收过的 10 个新增文件、1935 行；无额外路径。Task 20 worktree 已清洁，尚未合并。
+- 提交对象新鲜验证：目标 Python 20/20、完整 Python 78/78、双文件编译、三组 Node 回归全部通过。
