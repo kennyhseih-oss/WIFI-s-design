@@ -1,0 +1,13 @@
+job_id=504dd1958f5b493187e4dc99c8250efe
+start_time=2026-07-24T15:50:48.577+08:00
+end_time=2026-07-24T15:56:36.937+08:00
+target=20
+completed=20
+errors=0
+excluded=0
+elapsed_seconds=348.360
+avg_seconds_per_image=17.418
+remaining_after=54
+draft_count_total=100
+fallback_total=0
+status=completed

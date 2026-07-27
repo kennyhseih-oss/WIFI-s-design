@@ -1,0 +1,75 @@
+<style>
+  .ratio-board { color:#e6edf3; }
+  .ratio-board h2 { margin-bottom:8px; }
+  .ratio-board .intro { color:#9fb0bd; margin-bottom:18px; }
+  .ratio-board .split { gap:16px; align-items:stretch; }
+  .ratio-board .mockup { background:#101820; border:1px solid #2a3b47; border-radius:10px; overflow:hidden; }
+  .ratio-board .mockup-header { background:#172630; color:#dce8ee; padding:10px 14px; font-size:13px; letter-spacing:.02em; }
+  .ratio-board .mockup-body { padding:14px; }
+  .ratio-board .slide { position:relative; aspect-ratio:16 / 9; background:#d6d0c3; overflow:hidden; border:1px solid #425461; }
+  .ratio-board .tile { position:absolute; display:flex; align-items:center; justify-content:center; color:#1f2a31; font-size:12px; text-align:center; border:1px solid rgba(20,35,43,.45); }
+  .ratio-board .naive .tile { transform:scale(1); }
+  .ratio-board .naive .base { inset:0; background:#aaa397; color:#eef2f2; }
+  .ratio-board .naive .hero { left:12%; top:16%; width:76%; height:68%; background:#b8c6c2; }
+  .ratio-board .naive .small-a { left:8%; top:10%; width:28%; height:24%; background:#d8b9a7; }
+  .ratio-board .naive .small-b { right:7%; bottom:9%; width:32%; height:22%; background:#ccb88f; }
+  .ratio-board .learned .base { inset:0; background:#747d7a; color:#f4f6f4; z-index:0; }
+  .ratio-board .learned .hero { left:22%; top:18%; width:52%; height:64%; background:#bdcbc4; z-index:1; }
+  .ratio-board .learned .small-a { left:10%; top:28%; width:18%; height:31%; background:#d9b8a5; z-index:2; }
+  .ratio-board .learned .small-b { right:11%; bottom:21%; width:19%; height:27%; background:#c9b58d; z-index:3; }
+  .ratio-board .learned .tag { position:absolute; right:8px; top:8px; color:#17302b; background:#b7e1c7; border-radius:999px; padding:4px 7px; font-size:10px; z-index:4; }
+  .ratio-board .legend { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .ratio-board .legend span { padding:5px 8px; border-radius:6px; background:#1a2b35; color:#b8cbd4; font-size:11px; }
+  .ratio-board .layer-list { display:grid; gap:6px; margin-top:12px; }
+  .ratio-board .layer { display:flex; justify-content:space-between; gap:8px; padding:8px 10px; border-left:3px solid #6bb28d; background:#16252e; color:#c8d5da; font-size:12px; }
+  .ratio-board .layer em { color:#91a7b1; font-style:normal; }
+  .ratio-board .options { margin-top:18px; }
+  .ratio-board .option { border-color:#2a3b47; background:#111c23; }
+  .ratio-board .option:hover { border-color:#79bfa0; }
+  .ratio-board .letter { background:#6bb28d; color:#102018; }
+</style>
+
+<div class="ratio-board">
+  <h2>模板学习：拼贴页怎样保持“像原方案”</h2>
+  <p class="intro">请对比两种放置方式。右侧把比例、位置和图层一起记下来，氛围底图固定在最底层。</p>
+
+  <div class="split">
+    <div class="mockup">
+      <div class="mockup-header">A · 只把图片塞进占位框</div>
+      <div class="mockup-body">
+        <div class="slide naive">
+          <div class="tile base">氛围图被当成普通图片</div>
+          <div class="tile hero">主图被拉伸到框里</div>
+          <div class="tile small-a">装饰图</div>
+          <div class="tile small-b">家具图</div>
+        </div>
+        <div class="legend"><span>比例可能改变</span><span>层级不明确</span><span>底图可能盖住主图</span></div>
+      </div>
+    </div>
+
+    <div class="mockup">
+      <div class="mockup-header">B · 学习比例 + 位置 + 图层（建议）</div>
+      <div class="mockup-body">
+        <div class="slide learned">
+          <div class="tile base">L0 · 氛围底图<br>铺满页面</div>
+          <div class="tile hero">L1 · 主图<br>保留原比例</div>
+          <div class="tile small-a">L2 · 家具图<br>原位置</div>
+          <div class="tile small-b">L3 · 装饰图<br>原比例</div>
+          <div class="tag">比例锁定</div>
+        </div>
+        <div class="layer-list">
+          <div class="layer"><span>L0 · 氛围底图</span><em>最后一层打底</em></div>
+          <div class="layer"><span>L1 · 主体效果/拼贴图</span><em>按原比例缩放</em></div>
+          <div class="layer"><span>L2-L3 · 家具、灯具、饰品</span><em>按原位置叠放</em></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="options">
+    <div class="option" data-choice="learn-ratio-position-layer" onclick="toggleSelect(this)">
+      <div class="letter">B</div>
+      <div class="content"><h3>采用右侧规则</h3><p>模板学习保存图片比例、位置、图层顺序，并将氛围图标记为最底层。</p></div>
+    </div>
+  </div>
+</div>

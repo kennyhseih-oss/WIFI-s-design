@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mur Design</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-lockup">
+        <div class="brand-mark">M</div>
+        <div>
+          <div class="brand-name">Mur Design</div>
+          <div class="brand-subtitle">软装方案储存与智能识别</div>
+        </div>
+      </div>
+      <div class="topbar-status"><span class="status-dot"></span>本地资料库</div>
+    </header>
+
+    <main class="workspace">
+      <aside class="sidebar">
+        <section class="upload-panel">
+          <div class="section-kicker">方案储存</div>
+          <h1>储存新方案</h1>
+          <p>支持 PPTX、PPTM 和 PDF，原文件与提取内容保存在本机。</p>
+          <label class="field-label" for="styleInput">方案风格</label>
+          <input id="styleInput" class="text-input" type="text" placeholder="例如：法式、现代、侘寂" autocomplete="off">
+          <label class="drop-zone" for="fileInput" id="dropZone">
+            <span class="drop-icon">＋</span>
+            <strong>选择方案文件</strong>
+            <span>也可以把文件拖到这里</span>
+            <input id="fileInput" type="file" accept=".pptx,.pptm,.pdf">
+          </label>
+          <div id="selectedFile" class="selected-file hidden"></div>
+          <button id="uploadButton" class="primary-button" type="button" disabled>储存方案</button>
+          <div id="uploadStatus" class="upload-status" role="status"></div>
+        </section>
+        <nav class="side-nav" aria-label="工作区导航">
+          <button class="nav-item active" type="button" data-view="overview"><span>◈</span>方案储存</button>
+          <button class="nav-item" type="button" data-view="assets"><span>▦</span>图片资料库</button>
+          <button class="nav-item" type="button" data-view="styles"><span>◌</span>风格档案</button>
+          <button class="nav-item" type="button" data-view="composition"><span>＋</span>方案制作</button>
+        </nav>
+        <div class="sidebar-note"><span class="note-title">资料位置</span><span>workspace_data</span></div>
+      </aside>
+
+      <section class="content-area">
+        <div class="content-heading">
+          <div>
+            <div class="section-kicker">工作台</div>
+            <h2 id="viewTitle">方案储存</h2>
+          </div>
+          <div class="heading-actions">
+            <button id="refreshButton" class="ghost-button icon-button" type="button" aria-label="刷新资料库" title="刷新资料库">↻</button>
+          </div>
+        </div>
+
+        <section class="stat-grid" aria-label="资料库统计">
+          <div class="stat-item"><span>已储存方案</span><strong id="projectCount">0</strong></div>
+          <div class="stat-item"><span>资料库图片</span><strong id="assetCount">0</strong></div>
+          <div class="stat-item"><span>识别页面</span><strong id="slideCount">0</strong></div>
+          <div class="stat-item accent"><span>风格数量</span><strong id="styleCount">0</strong></div>
+        </section>
+
+        <section id="overviewView" class="view-section">
+          <div class="section-header-row">
+            <div>
+              <h3>已储存方案</h3>
+              <p>打开方案后选择本地识别或云端识别。</p>
+            </div>
+          </div>
+          <div id="projectList" class="project-list"></div>
+        </section>
+
+        <section id="assetsView" class="view-section hidden">
+          <div class="section-header-row">
+            <div>
+              <h3>图片资料库</h3>
+              <p>查看识别结果，或直接在图片卡片上修正。</p>
+            </div>
+            <button id="manageTaxonomyButton" class="ghost-button" type="button">编辑分类选项</button>
+          </div>
+          <div class="gallery-filters">
+            <label class="filter-control"><span>关键词</span><input id="assetSearch" class="small-input" type="search" placeholder="名称、来源或分类"></label>
+            <label class="filter-control"><span>风格</span><select id="styleFilter" class="small-select"><option value="all">全部风格</option></select></label>
+            <label class="filter-control"><span>适用页面</span><select id="pageTypeFilter" class="small-select"><option value="all">全部页面用途</option></select></label>
+            <label class="filter-control"><span>图片类型</span>
+              <select id="categoryFilter" class="small-select">
+                <option value="all">全部类型</option>
+                <option value="__excluded__">已排除</option>
+              </select>
+            </label>
+            <label class="filter-control"><span>来源项目</span><select id="projectFilter" class="small-select"><option value="all">全部项目</option></select></label>
+          </div>
+          <div id="assetReviewPanel" class="asset-review-panel hidden"></div>
+          <div id="assetResultSummary" class="asset-result-summary"></div>
+          <div class="asset-bulkbar"><label class="select-visible"><input id="selectVisibleAssets" type="checkbox"><span>选择当前结果</span></label><span id="selectedAssetCount">未选择</span><button id="bulkDeleteButton" class="bulk-delete-button" type="button" disabled>批量删除</button></div>
+          <div id="assetGrid" class="asset-groups"></div>
+        </section>
+
+        <section id="stylesView" class="view-section hidden">
+          <div class="section-header-row">
+            <div>
+              <h3>风格档案</h3>
+              <p>每次导入都会为方案留下一个可继续完善的风格档案。</p>
+            </div>
+            <button id="styleBackToAssets" class="ghost-button" type="button">返回资料库</button>
+          </div>
+          <div id="styleList" class="style-list"></div>
+        </section>
+
+        <section id="compositionView" class="view-section hidden">
+          <div class="section-header-row">
+            <div>
+              <h3>方案制作</h3>
+              <p>先为整套方案选择一份已学习的模板，再按模板逐页添加。</p>
+            </div>
+            <div class="composition-header-actions">
+              <label class="filter-control composition-template-control"><span>整套方案使用模板</span><select id="compositionTemplate" class="small-select"></select></label>
+              <button id="addCompositionPage" class="primary-button compact-button" type="button" disabled>＋ 新增方案页</button>
+              <button id="exportCompositionPpt" class="primary-button compact-button" type="button" disabled>确认并导出 PPT</button>
+            </div>
+          </div>
+          <div id="compositionList" class="composition-list"></div>
+        </section>
+      </section>
+    </main>
+  </div>
+  <script src="/static/app.js?v=20260726-variation"></script>
+</body>
+</html>

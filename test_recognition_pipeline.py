@@ -1,0 +1,506 @@
+import copy
+import unittest
+
+from server import (
+    approve_page_name_candidate,
+    apply_controlled_page_naming,
+    apply_page_classification_memory,
+    create_page_name_prefix,
+    default_taxonomy,
+    ensure_asset_taxonomy,
+    fallback_vision_result,
+    is_manual_saved_asset,
+    normalize_asset_category,
+    normalize_page_name_prefixes,
+    normalize_taxonomy,
+    normalize_vision_result,
+    parse_model_json,
+    reject_page_name_candidate,
+    rename_page_name_prefix,
+    save_manual_page_name,
+    update_taxonomy,
+    validate_page_name,
+)
+
+
+def controlled_candidate_fixture():
+    library = {
+        "classification_memory": [],
+        "page_name_prefixes": normalize_page_name_prefixes({}),
+        "projects": [],
+        "assets": [],
+    }
+    slide = {
+        "number": 12,
+        "text": "客厅\n饰品分析",
+        "image_count": 6,
+        "classification": {"key": "unknown", "label": "待确认", "confidence": 0.0, "source": "controlled"},
+        "classification_candidate": {
+            "prefix_id": "accessory-analysis",
+            "prefix": "饰品分析",
+            "suffix": "客厅",
+            "label": "饰品分析-客厅",
+            "confidence": 0.86,
+            "reason": "页面文字包含“客厅”",
+            "review_state": "pending",
+            "source": "system-candidate",
+        },
+    }
+    project = {"id": "new", "name": "new.pptx", "style": "现代", "slides": [slide]}
+    library["projects"] = [project]
+    return library, project, slide
+
+
+class RecognitionPipelineTests(unittest.TestCase):
+    def test_legacy_memory_initializes_stable_page_name_prefixes(self):
+        library = {
+            "classification_memory": [
+                {"label": "故事线-主题"},
+                {"label": "软装方案拼贴-客厅"},
+                {"label": "效果图页"},
+            ]
+        }
+
+        prefixes = normalize_page_name_prefixes(library)
+
+        self.assertEqual(
+            {item["name"] for item in prefixes},
+            {"故事线", "软装方案拼贴", "效果图页"},
+        )
+        self.assertTrue(next(item for item in prefixes if item["name"] == "效果图页")["allow_without_suffix"])
+        self.assertTrue(all(item["id"] for item in prefixes))
+
+    def test_page_name_requires_registered_prefix_and_suffix(self):
+        library = {
+            "page_name_prefixes": [
+                {"id": "story", "name": "故事线", "allow_without_suffix": False},
+                {"id": "render", "name": "效果图页", "allow_without_suffix": True},
+            ]
+        }
+
+        parsed = validate_page_name(library, prefix_id="story", suffix="空间定位")
+
+        self.assertEqual(parsed["label"], "故事线-空间定位")
+        self.assertEqual(validate_page_name(library, prefix_id="render")["label"], "效果图页")
+        with self.assertRaisesRegex(ValueError, "没有找到分页类目"):
+            validate_page_name(library, prefix_id="new-system-prefix", suffix="空间定位")
+        with self.assertRaisesRegex(ValueError, "具体名称"):
+            validate_page_name(library, prefix_id="story", suffix="")
+
+    def test_user_can_create_prefix_but_reserved_or_hyphenated_names_are_rejected(self):
+        library = {"page_name_prefixes": []}
+
+        created = create_page_name_prefix(library, "材料分析")
+
+        self.assertEqual(created["name"], "材料分析")
+        self.assertEqual(library["page_name_prefixes"], [created])
+        with self.assertRaises(ValueError):
+            create_page_name_prefix(library, "系统-新类")
+        with self.assertRaises(ValueError):
+            create_page_name_prefix(library, "待确认")
+
+    def test_user_prefix_rename_synchronizes_pages_candidates_memory_and_assets(self):
+        library = {
+            "page_name_prefixes": [
+                {"id": "story", "name": "故事线", "allow_without_suffix": False},
+                {"id": "board", "name": "软装方案拼贴", "allow_without_suffix": False},
+            ],
+            "projects": [{
+                "slides": [{
+                    "classification": {"prefix_id": "story", "label": "故事线-主题", "suffix": "主题"},
+                    "classification_candidate": {"prefix_id": "story", "label": "故事线-空间定位", "suffix": "空间定位"},
+                }],
+            }],
+            "classification_memory": [{"prefix_id": "story", "label": "故事线-人物解析", "suffix": "人物解析"}],
+            "assets": [{"page_types": ["故事线-主题", "软装方案拼贴-客厅"]}],
+        }
+
+        renamed = rename_page_name_prefix(library, "story", "叙事线")
+
+        self.assertEqual(renamed["name"], "叙事线")
+        slide = library["projects"][0]["slides"][0]
+        self.assertEqual(slide["classification"]["label"], "叙事线-主题")
+        self.assertEqual(slide["classification_candidate"]["label"], "叙事线-空间定位")
+        self.assertEqual(library["classification_memory"][0]["label"], "叙事线-人物解析")
+        self.assertEqual(library["assets"][0]["page_types"], ["叙事线-主题", "软装方案拼贴-客厅"])
+
+    def test_rejected_prefix_rename_leaves_library_unchanged(self):
+        library = {
+            "page_name_prefixes": [
+                {"id": "story", "name": "故事线", "allow_without_suffix": False},
+                {"id": "board", "name": "软装方案拼贴", "allow_without_suffix": False},
+            ],
+            "projects": [],
+            "classification_memory": [],
+            "assets": [],
+        }
+        before = copy.deepcopy(library)
+
+        with self.assertRaises(ValueError):
+            rename_page_name_prefix(library, "story", "软装方案拼贴")
+
+        self.assertEqual(library, before)
+
+    def test_unmatched_import_never_keeps_generic_page_name(self):
+        library = {
+            "classification_memory": [],
+            "page_name_prefixes": normalize_page_name_prefixes({}),
+            "projects": [],
+        }
+        project = {
+            "id": "new",
+            "style": "现代",
+            "slides": [{
+                "number": 1,
+                "text": "两张氛围图片",
+                "image_count": 2,
+                "classification": {"key": "inspiration", "label": "意向图片页", "confidence": 0.48},
+            }],
+        }
+
+        result = apply_controlled_page_naming(library, project)
+
+        slide = project["slides"][0]
+        self.assertEqual(result["memory"], 0)
+        self.assertEqual(slide["classification"]["label"], "待确认")
+        self.assertNotIn("classification_candidate", slide)
+
+    def test_precise_unmatched_page_creates_candidate_without_formal_classification(self):
+        library = {
+            "classification_memory": [],
+            "page_name_prefixes": normalize_page_name_prefixes({}),
+            "projects": [],
+        }
+        project = {
+            "id": "new",
+            "style": "现代",
+            "slides": [{
+                "number": 12,
+                "text": "客厅\n饰品分析",
+                "image_count": 6,
+                "classification": {"key": "accessory", "label": "饰品分析页", "confidence": 0.86},
+            }],
+        }
+
+        result = apply_controlled_page_naming(library, project)
+
+        slide = project["slides"][0]
+        self.assertEqual(result["candidate"], 1)
+        self.assertEqual(slide["classification"]["label"], "待确认")
+        self.assertEqual(slide["classification_candidate"]["label"], "饰品分析-客厅")
+        self.assertEqual(slide["classification_candidate"]["review_state"], "pending")
+        self.assertEqual(library["classification_memory"], [])
+
+    def test_generic_keyword_does_not_create_candidate_without_prefix_evidence(self):
+        library = {
+            "classification_memory": [],
+            "page_name_prefixes": normalize_page_name_prefixes({}),
+            "projects": [],
+        }
+        project = {
+            "id": "new",
+            "style": "现代",
+            "slides": [{
+                "number": 1,
+                "text": "XXX湿地公园6#地块软装方案\nSOFT DECORATION SCHEME",
+                "image_count": 2,
+                "classification": {"key": "accessory", "label": "饰品分析页", "confidence": 0.86},
+            }],
+        }
+
+        result = apply_controlled_page_naming(library, project)
+
+        self.assertEqual(result["candidate"], 0)
+        self.assertEqual(project["slides"][0]["classification"]["label"], "待确认")
+        self.assertNotIn("classification_candidate", project["slides"][0])
+
+    def test_story_candidate_rejects_room_name_without_explicit_story_prefix(self):
+        library = {
+            "classification_memory": [],
+            "page_name_prefixes": normalize_page_name_prefixes({}),
+            "projects": [],
+        }
+        project = {
+            "id": "new",
+            "style": "现代",
+            "slides": [{
+                "number": 42,
+                "text": "衣帽间\n主题意向",
+                "image_count": 4,
+                "classification": {"key": "theme", "label": "主题页", "confidence": 0.88},
+            }],
+        }
+
+        result = apply_controlled_page_naming(library, project)
+
+        self.assertEqual(result["candidate"], 0)
+        self.assertNotIn("classification_candidate", project["slides"][0])
+
+    def test_accessory_candidate_requires_a_specific_space_suffix(self):
+        library = {
+            "classification_memory": [],
+            "page_name_prefixes": normalize_page_name_prefixes({}),
+            "projects": [],
+        }
+        project = {
+            "id": "new",
+            "style": "现代",
+            "slides": [{
+                "number": 11,
+                "text": "软装提升策略\n饰品与材质",
+                "image_count": 5,
+                "classification": {"key": "accessory", "label": "饰品分析页", "confidence": 0.86},
+            }],
+        }
+
+        result = apply_controlled_page_naming(library, project)
+
+        self.assertEqual(result["candidate"], 0)
+        self.assertNotIn("classification_candidate", project["slides"][0])
+
+    def test_controlled_page_naming_never_overwrites_manual_page(self):
+        library = {
+            "classification_memory": [],
+            "page_name_prefixes": normalize_page_name_prefixes({}),
+            "projects": [],
+        }
+        project = {
+            "id": "new",
+            "style": "现代",
+            "slides": [{
+                "number": 3,
+                "text": "新文字",
+                "image_count": 5,
+                "manual_classification": True,
+                "classification": {"key": "manual", "label": "故事线-主题", "confidence": 1.0, "source": "manual"},
+            }],
+        }
+
+        result = apply_controlled_page_naming(library, project)
+
+        self.assertEqual(result, {"memory": 0, "candidate": 0, "pending": 0})
+        self.assertEqual(project["slides"][0]["classification"]["label"], "故事线-主题")
+
+    def test_approve_candidate_writes_memory_only_after_review(self):
+        library, project, slide = controlled_candidate_fixture()
+        self.assertEqual(library["classification_memory"], [])
+
+        approve_page_name_candidate(library, project, slide, {})
+
+        self.assertEqual(slide["classification"]["label"], "饰品分析-客厅")
+        self.assertTrue(slide["manual_classification"])
+        self.assertNotIn("classification_candidate", slide)
+        self.assertEqual(library["classification_memory"][0]["label"], "饰品分析-客厅")
+
+    def test_reject_candidate_keeps_page_pending_and_does_not_write_memory(self):
+        library, _, slide = controlled_candidate_fixture()
+
+        reject_page_name_candidate(slide)
+
+        self.assertEqual(slide["classification"]["label"], "待确认")
+        self.assertNotIn("classification_candidate", slide)
+        self.assertEqual(library["classification_memory"], [])
+
+    def test_user_can_edit_candidate_with_registered_prefix_and_suffix(self):
+        library, project, slide = controlled_candidate_fixture()
+
+        save_manual_page_name(
+            library,
+            project,
+            slide,
+            {"prefix_id": "story", "suffix": "空间定位"},
+        )
+
+        self.assertEqual(slide["classification"]["label"], "故事线-空间定位")
+        self.assertEqual(slide["classification"]["prefix_id"], "story")
+        self.assertEqual(library["classification_memory"][0]["suffix"], "空间定位")
+        with self.assertRaises(ValueError):
+            save_manual_page_name(
+                library,
+                project,
+                slide,
+                {"prefix_id": "system-created", "suffix": "新名称"},
+            )
+
+    def test_same_length_import_inherits_manual_page_labels_by_position(self):
+        library = {
+            "projects": [{"id": "source", "slide_count": 2}],
+            "classification_memory": [
+                {
+                    "id": "source:1",
+                    "project_id": "source",
+                    "slide_number": 1,
+                    "key": "manual",
+                    "label": "封面",
+                    "features": {"style": "法式", "text_tokens": [], "image_count": 0, "layout_kinds": []},
+                },
+                {
+                    "id": "source:2",
+                    "project_id": "source",
+                    "slide_number": 2,
+                    "key": "manual",
+                    "label": "软装方案拼贴-客厅",
+                    "features": {"style": "法式", "text_tokens": [], "image_count": 1, "layout_kinds": []},
+                },
+            ],
+        }
+        project = {
+            "id": "new",
+            "slide_count": 2,
+            "style": "现代",
+            "slides": [
+                {"number": 1, "text": "", "image_count": 0, "classification": {"key": "unknown", "label": "待确认"}},
+                {"number": 2, "text": "", "image_count": 1, "classification": {"key": "unknown", "label": "待确认"}},
+            ],
+        }
+
+        applied = apply_page_classification_memory(library, project)
+
+        self.assertEqual(applied, 2)
+        self.assertEqual([slide["classification"]["label"] for slide in project["slides"]], ["封面", "软装方案拼贴-客厅"])
+        self.assertTrue(all(slide["classification"]["source"] == "memory" for slide in project["slides"]))
+        self.assertTrue(all(slide["classification_memory_match"] == "position" for slide in project["slides"]))
+
+    def test_different_length_import_does_not_force_page_number_memory(self):
+        library = {
+            "projects": [{"id": "source", "slide_count": 2}],
+            "classification_memory": [{
+                "id": "source:1",
+                "project_id": "source",
+                "slide_number": 1,
+                "key": "manual",
+                "label": "封面",
+                "features": {"style": "法式", "text_tokens": [], "image_count": 0, "layout_kinds": []},
+            }],
+        }
+        project = {
+            "id": "new",
+            "slide_count": 3,
+            "style": "现代",
+            "slides": [{
+                "number": 1,
+                "text": "",
+                "image_count": 5,
+                "classification": {"key": "unknown", "label": "待确认"},
+            }],
+        }
+
+        applied = apply_page_classification_memory(library, project)
+
+        self.assertEqual(applied, 0)
+        self.assertEqual(project["slides"][0]["classification"]["label"], "待确认")
+        self.assertNotIn("classification_memory_match", project["slides"][0])
+
+    def test_manual_saved_asset_is_protected_from_recognition(self):
+        self.assertTrue(is_manual_saved_asset({"classification_source": "manual-review"}))
+        self.assertTrue(is_manual_saved_asset({"classification_source": "manual"}))
+        self.assertFalse(is_manual_saved_asset({"classification_source": "local-vision"}))
+        self.assertFalse(is_manual_saved_asset({"classification_source": "manual", "review_state": "pending"}))
+
+    def test_fallback_result_is_explicitly_waiting_for_confirmation(self):
+        result = fallback_vision_result(["故事线-家具意向"])
+        self.assertEqual(result["category"], "待确认")
+        self.assertEqual(result["subcategory"], "其他")
+        self.assertEqual(result["page_types"], ["故事线-家具意向"])
+        self.assertTrue(result["fallback"])
+
+    def test_parser_accepts_json_after_explanation_or_markdown_fence(self):
+        result = parse_model_json("说明：```json\n{\"category\":\"家具\"}\n```")
+        self.assertEqual(result["category"], "家具")
+
+    def test_unknown_category_does_not_look_like_the_first_category(self):
+        self.assertEqual(normalize_asset_category("???"), "待确认")
+        self.assertEqual(normalize_asset_category("方案背景/氛围"), "方案背景/氛围")
+
+    def test_unknown_asset_migration_leaves_specific_type_empty(self):
+        asset = {"category": "???", "subcategory": "", "object_type": "其他", "page_types": []}
+        ensure_asset_taxonomy(asset, page_catalog=[("other", "其他")], library={})
+        self.assertEqual(asset["category"], "待确认")
+        self.assertEqual(asset["subcategory"], "其他")
+        self.assertEqual(asset["object_type"], "")
+
+    def test_cutout_and_scene_examples_are_not_default_taxonomy(self):
+        accessory_types = default_taxonomy()["object_types"]["饰品"]
+        self.assertNotIn("抱枕", accessory_types)
+        self.assertNotIn("饰品意向图", accessory_types)
+
+    def test_accessory_scene_does_not_force_example_subcategory(self):
+        result = normalize_vision_result({
+            "category": "饰品",
+            "object_type": "摆件",
+            "subcategory": "摆件",
+            "confidence": 0.92,
+            "reason": "目标图是带沙发、窗帘、茶几和地毯的完整客厅场景，用于表达饰品搭配意向。",
+        })
+        self.assertEqual(result["category"], "饰品")
+        self.assertEqual(result["object_type"], "摆件")
+        self.assertEqual(result["subcategory"], "摆件")
+
+    def test_accessory_cutout_keeps_model_selected_item(self):
+        result = normalize_vision_result({
+            "category": "饰品",
+            "object_type": "摆件",
+            "subcategory": "摆件",
+            "confidence": 0.95,
+            "reason": "透明背景的单件抠图摆件产品图。",
+        })
+        self.assertEqual(result["category"], "饰品")
+        self.assertEqual(result["object_type"], "摆件")
+        self.assertEqual(result["subcategory"], "摆件")
+
+    def test_unused_system_category_can_be_deleted_without_reappearing(self):
+        library = {"taxonomy": default_taxonomy(), "assets": [], "asset_classification_memory": []}
+        update_taxonomy(library, {"action": "delete_category", "category": "花艺绿植"})
+        self.assertNotIn("花艺绿植", library["taxonomy"]["categories"])
+        self.assertNotIn("花艺绿植", normalize_taxonomy(library["taxonomy"])["categories"])
+
+    def test_used_category_delete_migrates_assets_and_memory_to_pending(self):
+        library = {
+            "taxonomy": default_taxonomy(),
+            "assets": [
+                {
+                    "category": "家具",
+                    "subcategory": "沙发",
+                    "object_type": "沙发",
+                    "page_types": ["living-room"],
+                    "recognition_draft": {
+                        "category": "家具",
+                        "subcategory": "沙发",
+                        "object_type": "沙发",
+                        "page_types": ["living-room"],
+                    },
+                }
+            ],
+            "asset_classification_memory": [{"category": "家具", "subcategory": "沙发", "object_type": "沙发"}],
+        }
+        update_taxonomy(library, {"action": "delete_category", "category": "家具"})
+        self.assertNotIn("家具", library["taxonomy"]["categories"])
+        self.assertEqual(library["assets"][0]["category"], "待确认")
+        self.assertEqual(library["assets"][0]["subcategory"], "其他")
+        self.assertEqual(library["assets"][0]["object_type"], "")
+        self.assertEqual(library["assets"][0]["recognition_draft"]["category"], "待确认")
+        self.assertEqual(library["assets"][0]["recognition_draft"]["subcategory"], "其他")
+        self.assertEqual(library["assets"][0]["recognition_draft"]["object_type"], "")
+        self.assertEqual(library["asset_classification_memory"][0]["category"], "待确认")
+        self.assertEqual(library["asset_classification_memory"][0]["subcategory"], "其他")
+        self.assertEqual(library["asset_classification_memory"][0]["object_type"], "")
+
+    def test_pending_category_still_cannot_be_deleted(self):
+        library = {"taxonomy": default_taxonomy(), "assets": [], "asset_classification_memory": []}
+        with self.assertRaises(ValueError):
+            update_taxonomy(library, {"action": "delete_category", "category": "待确认"})
+
+    def test_memory_only_category_can_be_deleted_and_memory_is_neutralized(self):
+        library = {
+            "taxonomy": default_taxonomy(),
+            "assets": [],
+            "asset_classification_memory": [{"category": "花艺绿植", "subcategory": "花艺", "object_type": "花艺"}],
+        }
+        update_taxonomy(library, {"action": "delete_category", "category": "花艺绿植"})
+        self.assertNotIn("花艺绿植", library["taxonomy"]["categories"])
+        self.assertEqual(library["asset_classification_memory"][0]["category"], "待确认")
+        self.assertEqual(library["asset_classification_memory"][0]["subcategory"], "其他")
+
+
+if __name__ == "__main__":
+    unittest.main()

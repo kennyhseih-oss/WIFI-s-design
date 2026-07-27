@@ -1,0 +1,13 @@
+job_id=6c651764afb84b13b43130c540fb2baf
+start_time=2026-07-24T16:13:00.621+08:00
+end_time=2026-07-24T16:17:26.560+08:00
+target=14
+completed=14
+errors=0
+excluded=0
+elapsed_seconds=265.939
+avg_seconds_per_image=18.996
+remaining_after=0
+draft_count_total=154
+fallback_total=0
+status=completed

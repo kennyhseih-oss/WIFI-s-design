@@ -1,0 +1,69 @@
+# 三页模板学习与 PPT 测试进度
+
+## 2026-07-25
+
+- 已启用 `using-superpowers`、`planning-with-files`、`template-creator`、`presentation-skill` 和 `Presentations`。
+- 已确认原始 PPT 文件存在，大小约 179MB。
+- 已创建独立可恢复计划；临时目录位于 `I:\Codex镜像\codex临时文件\mur-design-template-test-2026-07-25`。
+- 已完成首轮盘点：当前方案 52 页、274 个图片对象；模板 profile 仍是空元素骨架，需要重新执行模板识别。
+- 已确认当前软件没有 PPT 导出接口；模板识别还会把 3 页选择覆盖为全部页面。这两点需要在测试流程中处理并记录。
+- 用户明确纠正：学习和生成必须由 Mur Design 内部完成，不能由 Codex 在软件外部仿制。后续改为补齐 Mur Design 模板学习与导出链路；外部演示工具仅做 QA。
+- 已选定默认测试页 12、21、22，分别代表故事线家具意向、客厅软装拼贴和客厅饰品分析。
+- TDD 第一轮完成：新增 2 个模板学习测试，先因 `extract_template_profile` 不支持选中页/分类数据而失败，随后实现选中页过滤、递归图片槽、形状路径、比例、图层和分类元数据；2/2 通过。
+- TDD 第二轮完成：新增生成计划测试，先因函数不存在而失败；实现按具体类别/一级类别匹配槽位、过滤风格档案和空页校验，4/4 通过。
+- TDD 第三轮导出测试仍为红灯；已通过 5 次可重复探针确认本机 PowerPoint COM 写入不可用，转向 Mur Design 文件级 PPTX 导出实现，不再继续 COM 补丁。
+- 文件级导出已实现并转绿：Mur Design 保留原 PPT 主题，裁剪为选中模板页，按形状路径删除原图并插入资料库图片；组内坐标转换测试与真实三页导出测试均通过。
+- 方案制作页已增加“生成 PPT”按钮和 `POST /api/composition/export`；按钮仅在每页都选择模板页和图片后可用。UI helper 测试、JavaScript 语法检查、6 项后端模板/导出测试均通过。
+- Mur Design 已在真实 179MB 原方案上仅学习第 12、21、22 页：分别记录 16、30、9 个图片槽；三页最低层大图均识别为“方案背景/氛围”。
+- 方案制作已保存 3 页配置，分别选择 15、26、7 张原页资料库图片。
+- Mur Design 已生成 `Mur Design-方案生成-20260725-231955.pptx`：3 页、替换 48 个图片槽，用时 5.43 秒。下一步进行渲染与视觉 QA。
+- 结构检查确认输出 3 页，分别包含 15、26、7 个 `Mur Design Asset` 可编辑图片对象。标准渲染器因本机没有 LibreOffice/`soffice` 无法启动，改用 PowerPoint 只读导出做视觉 QA。
+- PowerPoint 渲染和总览检查发现首版存在背景槽错配及图片效果丢失，不能交付；已进入一次修复-复验循环。
+## 2026-07-25 Session Recovery
+
+- Recovered the active three-page Mur Design template test after context compaction.
+- Confirmed the user requirement: learning and PPT generation must be performed by Mur Design; external tools are QA-only.
+- Latest Mur Design export awaiting visual QA: `workspace_data/exports/Mur Design-方案生成-20260725-233537.pptx`.
+- Latest render directory: `I:\Codex镜像\codex临时文件\mur-design-template-test-2026-07-25\rendered-v3`.
+- The system Python installation failed during catch-up with a null-byte codec error. Switched to the Codex bundled Python runtime; catch-up then completed successfully. No project data was changed by the failed attempt.
+- Re-read the presentation workflows. For this task Mur Design remains the authoring system; presentation tooling is used only to render, inspect, and validate the exported PPTX. Every final slide must be inspected individually, not only through a montage.
+- Re-read the active plan before visual QA. `git diff --stat` is unavailable because this workspace is not a Git repository; no destructive fallback was attempted.
+- Visual defects reproduced consistently in the V3 render. Entered systematic root-cause tracing; no exporter code will be changed until slot inputs/outputs and the black image source are identified. Any resulting fix will begin with a failing regression test.
+- Root cause confirmed from the real V3 export plan and original-page comparison: unknown group slots consume exact assets, incompatible assets are forced into slots, and deduplicated assets cannot repeat across original occurrences.
+- Added three focused regression tests. RED run completed as expected: 5 plan tests ran, 3 new tests failed for exactly those three missing behaviors; 2 existing tests remained green.
+- Implemented the minimal slot-assignment fix in Mur Design: exact source matches are resolved first, deduplicated exact assets may fill repeated original occurrences, and fallback matching requires compatible category plus object/subcategory constraints. Unknown and incompatible slots remain unassigned.
+- GREEN focused run: all 5 composition-plan tests passed in 0.029 seconds.
+- Re-read the active plan before regeneration. Port 8765 is currently owned by process 4516, so the running service predates the matcher fix and must be safely restarted before the API export can prove the change.
+- `start.ps1` intentionally reuses an existing healthy service; it cannot reload changed source by itself. Restart will first verify the listener process belongs to this Mur Design workspace.
+- Verified process 4516 was the bundled Python running this workspace's `server.py`, health endpoint returned Mur Design 0.2, then restarted it on port 8765. The restart command completed with exit code 0 after its health gate, so the new matcher code is loaded.
+- Generated V4 through Mur Design's live `POST /api/composition/export` endpoint: `workspace_data/exports/Mur Design-方案生成-20260725-235856.pptx`, 3 slides, 31 replaced slots, API elapsed time about 2.054 seconds, file size about 43.3 MB.
+- Selected intact replacement candidates 10/51/49 after full-resolution source review. The first combined API summary command had a PowerShell parse error before execution, so no template state changed in that attempt.
+- Mur Design successfully switched to template pages 10/49/51 and relearned all three in about 2.66 seconds. It retained all 274 project assets. Learned slot counts: page 10 = 5 total / 4 known; page 49 = 7 / 6; page 51 = 14 / 12.
+- Inspected the relearned profiles: all known source assets on pages 10/49/51 are active and not manually deleted. Saved a new three-page composition through Mur Design in story -> collage -> analysis order; all requested source IDs survived API eligibility filtering (4/4, 12/12, 6/6).
+- Generated V5 through the live Mur Design endpoint: `workspace_data/exports/Mur Design-方案生成-20260726-001248.pptx`, 3 slides, 22 replacements, about 1.567 seconds, about 31.5 MB. Rendered all three slides to the I-drive QA folder.
+- V5 full-size QA passed slides 1 and 3 but rejected slide 2 because its deduplicated main background could not be linked to page 51's group occurrence.
+- Added a focused regression test for a single-member composite whose canonical group ID belongs to an earlier deduplicated page. After correcting the test invocation, RED is confirmed: the matcher returns `None` for the later-page occurrence.
+- First minimal fallback implementation did not turn the regression green. Code inspection confirms the branch is reachable in structure; investigation returned to the candidate-page filter rather than stacking another fix.
+- Corrected the regression fixture to include real `source_occurrences`, removed the premature production branch, and re-established a proper RED failure (`None` for page 51).
+- Reimplemented the bounded later-page single-member composite fallback. The focused regression is now GREEN (1/1, 0.056 seconds).
+- Full template/composition test module passed: 11/11 tests in 0.406 seconds, including the real three-page export test.
+- Restarted Mur Design and relearned pages 10/49/51. Page 49 became 7/7 known and page 51 14/14, but profile inspection caught an over-broad fallback: the page-51 background was also assigned to a tiny group slot. No V6 was exported from this bad profile.
+- Added a size-mismatch regression. RED confirmed the large 57.5%-area background was incorrectly accepted by a 1.3%-area slot while the correct 52.5%-area slot still passed.
+- Added normalized area compatibility (75%-135%) only to the deduplicated cross-page fallback and passed the learned slot area from template extraction. Both positive and negative focused tests now pass (2/2).
+- Full template/composition module passed again: 12/12 tests in 0.694 seconds.
+- Restarted Mur Design after the area-gated dedup fix; the health-gated restart completed successfully. Ready to relearn and export V6.
+- Relearning now produces the intended profile: page 49 = 7 known / 0 unknown; page 51 = 13 known / 1 small unknown, with only the correct large background linked.
+- Saved composition sources 4/13/7 and generated V6 through Mur Design: `workspace_data/exports/Mur Design-方案生成-20260726-003551.pptx`, 3 slides, 24 replacements, about 1.378 seconds, about 34.5 MB.
+- V6 full-size QA passed slides 1 and 3 but rejected page 51 because a focal multi-member furniture group is currently stored as one composite PNG while the exporter replaces child images.
+- Switched the collage candidate to intact page 37 and relearned pages 10/37/49. Page 37 learned 24 image slots, 22 known occurrences, 20 unique sources; its two unknown group children are entirely off-canvas to the left and are not visible focal content.
+- Generated V7 through Mur Design with pages 10/37/49: `workspace_data/exports/Mur Design-方案生成-20260726-004436.pptx`, 3 slides, 32 replacements, about 1.358 seconds, about 32.7 MB. The composition API accepted 4/19/7 unique sources.
+- First combined final-verification wrapper failed while measuring a null/empty server error log. Since the wrapper did not return the other parallel outputs, all verification commands will be rerun after fixing the summary script.
+- Fresh verification results: Python recognition/template suite 24/24 passed; taxonomy drag helper passed; composition export UI helper passed; JavaScript syntax check passed; Python compilation passed; Mur Design health endpoint passed; server error log is empty.
+- The provided `slides_test.py` did not complete because its artifact-tool subprocess output was decoded as GBK. This is a QA-tool encoding error; PPT structure and the checker will be rerun separately under UTF-8.
+- UTF-8 rerun removed the decode error but revealed the checker cannot locate the bundled artifact-tool dependency from this project path. This is QA environment attempt 2, not a deck render failure.
+- Independent structure check already confirms valid ZIP, exactly 3 slide XML parts, no placeholder hits, and a readable 16:9 PowerPoint. Its replacement-count assertion needs recursive group traversal.
+- Final PPT checks completed: `slides_test.py` ran successfully under the correct HOME and reported inherited overflow on slides 2-3; recursive structure verification passed with valid ZIP, 3 slides, no placeholders, and 32 replaced images.
+- Geometry comparison against source pages 10/37/49 found zero new shape paths and zero geometry changes for every retained shape, proving the overflow is inherited template composition rather than a Mur Design regression.
+- Copied the verified V7 deck to `outputs/Mur Design-3页模板测试.pptx`. Source and target SHA-256 hashes match exactly. The first reopen command had a shell-variable interpolation mistake, so reopen verification remains to be rerun.
+- Reopened the final output copy successfully: 3 slides, 16:9 canvas, top-level shape counts 14/23/10. Final delivery file is complete.
+- Remaining product limitations documented for follow-up: the current exporter allows each learned template page only once per generated deck; a multi-member PPT group saved as one composite PNG is not yet replaceable as one learned group-level slot.

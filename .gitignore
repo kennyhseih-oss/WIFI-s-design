@@ -1,0 +1,62 @@
+# Formal data and local project material
+/workspace_data/
+/outputs/
+/设计方案资料/
+
+# Local worktrees and task selection
+/.worktrees/
+/.planning/.active_plan
+
+# Runtime logs and process state
+*.log
+*.pid
+*.lock
+
+# Python local state
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Node local state
+node_modules/
+
+# Local secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+credentials*.json
+secrets*.json
+
+# Temporary files, backups, and exported archives
+/.backups/
+/backups/
+/tmp/
+/temp/
+/cache/
+*.tmp
+*.temp
+*.bak
+*.old
+*.zip
+*.7z
+*.rar
+*.pptx
+*.pptm
+*.pdf
+
+# Editor and operating-system state
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
