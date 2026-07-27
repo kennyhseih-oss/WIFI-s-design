@@ -1,0 +1,94 @@
+# 20 页面识别与分类记忆
+
+## Goal
+
+在不接触正式 `workspace_data` 的前提下，维护页面类型（XXX）、细节类型（YYY）、既有分页命名体系复用、置信度、黄金评测集、精确识别自动保存、待确认降级、人工优先和分类记忆。
+
+## Scope Boundaries
+
+- 系统不得自行创建 XXX。
+- 人工保存具有最高优先级，自动识别和分类记忆不得覆盖。
+- 无法可靠返回结构化结果时降级为“待确认/其他”，不得丢失结果。
+- 不负责图片素材分类。
+- 不负责最终 PPT 导出。
+- 不读取、链接、修改或迁移主工作区的正式 `workspace_data`。
+
+## Phases
+
+| Phase | Status | Notes |
+| --- | --- | --- |
+| 1. 恢复交接并确认治理边界 | complete | 已读取 AGENTS、治理文档、全局交接和记录 |
+| 2. 复核页面识别、分页命名与分类记忆代码 | complete | 已沿既有函数入口读取后端、前端和测试 |
+| 3. 第一阶段：黄金评测集契约与精度门禁 | complete | 不启用自动保存，不读取正式数据 |
+| 4. 实现与测试 | complete | 主 RED/GREEN + 非有限 policy 补充 RED/GREEN |
+| 5. 验证与交接 | in_progress | 完整验证通过，等待 00 验收 |
+
+## 00 首轮验收返工
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| 可信人工保护状态 | complete | GREEN：只信任 gold `target_state`，prediction 自报被忽略 |
+| gold/predictions canonical SHA-256 | complete | GREEN：完整内容 canonical 哈希，ID 保留 |
+| 原始精度门禁 | complete | GREEN：Fraction 比较原始计数/分母，展示仍舍入 |
+| XXX 注册表正式规则 | complete | GREEN：空/保留/连字符统一在注册表入口拒绝 |
+| gold/prediction YYY 保留值 | complete | GREEN：gold 拒绝，prediction 强制 pending 并硬失败 |
+| 文档、完整验证与 staged 审计 | complete | 10 文件精确暂存，cached 审计通过 |
+
+## 00 二次验收返工
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| 内存 API 非 canonical 输入 | complete | RED：gold/predictions 共 6 组合均错误通过 |
+| 文件/CLI 严格 JSON | complete | RED：gold/predictions 共 6 组合均未返回 invalid_json |
+| canonical hard gate | complete | null 输入哈希产生稳定 hard failure，门禁失败 |
+| 文档、完整验证与 staged 审计 | complete | 原 10 文件重暂存，cached 安全门禁通过 |
+
+## 第一阶段工作项
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| 契约与指标设计 | complete | 00 已批准显式 policy；无业务默认值 |
+| 专属设计文档与实施计划 | complete | 已写入并通过占位符、字段和空白自审 |
+| TDD RED | complete | `ModuleNotFoundError: page_recognition_evaluation`，失败原因符合预期 |
+| 最小评测工具 | complete | 12 项目标测试与 CLI 测试 policy 评测通过 |
+| 完整验证与 00 交接 | complete | 目标 13、完整 71、编译和 3 组 Node 通过 |
+
+## 第一阶段指标定义
+
+- `sample_count`：有效人工黄金样本数。
+- `xxx_precision`：模拟自动保存集合中 XXX 正确数 / auto-save 数。
+- `yyy_precision`：模拟自动保存集合中 YYY 正确数 / auto-save 数，固定名称空 YYY 正常参与。
+- `full_name_precision`：模拟自动保存集合中完整名称正确数 / auto-save 数。
+- `auto_save_coverage`：auto-save 数 / 有效黄金样本数。
+- `error_auto_save_rate`：完整名称错误的 auto-save 数 / auto-save 数。
+- `pending_rate`：规范化待确认数 / 有效黄金样本数。
+- `manual_classification_override_risk`：人工覆盖企图数 / 有效黄金样本数；企图数必须为 0。
+- 任一必需分母为 0 时对应比率为 `null` 且门禁失败。
+
+## 第一阶段运行方式
+
+```powershell
+& $env:PYTHON_BIN -m unittest test_page_recognition_evaluation.py
+& $env:PYTHON_BIN -m unittest
+& $env:PYTHON_BIN -m py_compile server.py page_recognition_evaluation.py
+& $env:PYTHON_BIN page_recognition_evaluation.py --gold test_fixtures/page_recognition_evaluation/golden-set.json --predictions test_fixtures/page_recognition_evaluation/predictions.json --policy test_fixtures/page_recognition_evaluation/test-policy.json
+```
+
+Node 回归使用 Codex 打包 Node 的绝对路径运行 `test_page_naming_ui.js`、`test_composition_export_ui.js` 和 `test_taxonomy_drag.js`。
+
+## Decisions
+
+- 固定分支：`task/20-page-recognition`。
+- 固定工作区：`.worktrees/20-page-recognition`。
+- scoped planning：`.planning/20-page-recognition/`。
+- 根目录 `task_plan.md`、`findings.md`、`progress.md` 只读，由 00 维护。
+
+## Errors Encountered
+
+| Error | Attempt | Resolution |
+| --- | --- | --- |
+| `session-catchup.py` 无法由默认 Python 3.12 启动，报 `SyntaxError: source code string cannot contain null bytes` | 1 | 不重试同一解释器；记录为本机工具链风险，使用现有全局/scoped planning 人工恢复上下文 |
+| 当前 PowerShell PATH 无 `node` | 1 | 使用 Codex 打包 Node 绝对路径完成回归 |
+| scoped findings 首次追加补丁上下文少一个空格 | 1 | 补丁被完整拒绝；读取文件尾部后用精确小补丁成功 |
+| 首次返工状态补丁引用了错误文件中的上下文 | 1 | 补丁被完整拒绝；读取 task_plan/progress 尾部后拆分精确更新 |
+| 夹具与多个旧测试的迁移补丁有一处上下文不匹配 | 1 | 补丁被完整拒绝；先迁移 JSON，再读取短测试段精确修改 |
