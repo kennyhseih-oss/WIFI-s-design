@@ -1,0 +1,84 @@
+{
+  "schema_version": "page-recognition-golden-set/v1",
+  "dataset_id": "sanitized-unit-fixture",
+  "page_name_prefixes": [
+    {
+      "id": "story",
+      "name": "故事线",
+      "allow_without_suffix": false
+    },
+    {
+      "id": "accessory-analysis",
+      "name": "饰品分析",
+      "allow_without_suffix": false
+    },
+    {
+      "id": "soft-furnishing-board",
+      "name": "软装方案拼贴",
+      "allow_without_suffix": false
+    },
+    {
+      "id": "render-page",
+      "name": "效果图页",
+      "allow_without_suffix": true
+    }
+  ],
+  "samples": [
+    {
+      "sample_id": "gold-001",
+      "manual_classification": true,
+      "target_state": {
+        "manual_classification": false
+      },
+      "classification": {
+        "source": "manual",
+        "prefix_id": "story",
+        "prefix": "故事线",
+        "suffix": "空间定位",
+        "label": "故事线-空间定位"
+      }
+    },
+    {
+      "sample_id": "gold-002",
+      "manual_classification": true,
+      "target_state": {
+        "manual_classification": false
+      },
+      "classification": {
+        "source": "manual",
+        "prefix_id": "accessory-analysis",
+        "prefix": "饰品分析",
+        "suffix": "客厅",
+        "label": "饰品分析-客厅"
+      }
+    },
+    {
+      "sample_id": "gold-003",
+      "manual_classification": true,
+      "target_state": {
+        "manual_classification": false
+      },
+      "classification": {
+        "source": "manual",
+        "prefix_id": "render-page",
+        "prefix": "效果图页",
+        "suffix": "",
+        "label": "效果图页"
+      }
+    },
+    {
+      "sample_id": "gold-004",
+      "manual_classification": true,
+      "target_state": {
+        "manual_classification": false
+      },
+      "classification": {
+        "source": "manual",
+        "prefix_id": "soft-furnishing-board",
+        "prefix": "软装方案拼贴",
+        "suffix": "主卧",
+        "label": "软装方案拼贴-主卧"
+      }
+    }
+  ]
+}

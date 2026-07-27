@@ -1,0 +1,34 @@
+{
+  "schema_version": "page-recognition-predictions/v1",
+  "gold_dataset_id": "sanitized-unit-fixture",
+  "predictions": [
+    {
+      "sample_id": "gold-001",
+      "decision": "auto-save",
+      "classification": {
+        "prefix_id": "story",
+        "suffix": "空间定位",
+        "label": "故事线-空间定位"
+      }
+    },
+    {
+      "sample_id": "gold-002",
+      "decision": "pending",
+      "reason": "测试夹具主动弃权"
+    },
+    {
+      "sample_id": "gold-003",
+      "decision": "auto-save",
+      "classification": {
+        "prefix_id": "render-page",
+        "suffix": "",
+        "label": "效果图页"
+      }
+    },
+    {
+      "sample_id": "gold-004",
+      "decision": "pending",
+      "reason": "测试夹具主动弃权"
+    }
+  ]
+}

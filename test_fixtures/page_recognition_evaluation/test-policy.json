@@ -1,0 +1,12 @@
+{
+  "policy_version": "page-recognition-policy/v1",
+  "policy_id": "unit-test-only",
+  "policy_scope": "test",
+  "reviewed_by": "test-fixture",
+  "minimum_gold_sample_count": 4,
+  "minimum_auto_save_sample_count": 2,
+  "minimum_xxx_precision": 1.0,
+  "minimum_yyy_precision": 1.0,
+  "minimum_full_name_precision": 1.0,
+  "maximum_error_auto_save_rate": 0.0
+}

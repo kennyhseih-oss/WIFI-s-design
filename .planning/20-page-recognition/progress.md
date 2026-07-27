@@ -1,0 +1,95 @@
+# Progress - 20 页面识别与分类记忆
+
+## 2026-07-28
+
+- 已启用 `using-superpowers`、`planning-with-files`、`using-git-worktrees`。
+- 已创建 Codex UI 工作列表。
+- 已读取根目录 `AGENTS.md` 与 `docs/multi-task-development-governance.md`。
+- 已验证 `main` 干净、基线标签存在、目标分支与工作区原先均不存在、`.worktrees/` 已忽略。
+- 已创建 `.worktrees/20-page-recognition` 和 `task/20-page-recognition`。
+- 已读取根目录 `handoff.md` 与 `task_plan.md`，提取任务 20 的既有完成项和未实施方向。
+- 已开始读取根目录 `findings.md` 与 `progress.md`；一次性输出被截断，关键结果已保存，下一步按行号分段补齐。
+- 已沿全局记录给出的函数名定位任务 20 后端、前端与回归测试入口；未做全仓库重复探索。
+- 已逐段阅读 XXX 注册表、名称校验、分类记忆匹配、受控候选、人工保存与降级函数体。
+- 已复核导入调用点、页面 PATCH 与 XXX 管理接口；确认当前没有独立 `system-auto` 写入路径。
+- 已阅读页面初判、记忆特征/写入、原子文件替换及核心页面命名测试，记录置信度校准与并发人工优先风险。
+- 已阅读分页命名控件、候选预填、人工保存和记忆刷新前端代码；尚未审改 UI。
+- 已阅读页面命名 UI 测试和内部页面分析规则，明确 XXX/YYY、内部分析键与图片适用页面三层边界。
+- 基线验证：Python 单元测试 58/58 通过（0.615 秒）。
+- 基线验证：`server.py` 编译检查通过。
+- 基线验证：`test_page_naming_ui.js`、`test_composition_export_ui.js`、`test_taxonomy_drag.js` 全部通过。
+- 本轮只创建 worktree 和 scoped planning，未修改业务代码，等待用户具体命令。
+- 最终 Git 核对：主工作区为干净 `main`；目标工作区为 `task/20-page-recognition`，二者基线均为 `079e6a63e8b33a0a77d1e426ba585539500f450e`。
+- 目标分支唯一未跟踪内容为 `.planning/20-page-recognition/` 三份任务记录；`.planning/.active_plan` 按治理规则被忽略。
+
+## 第一阶段：黄金评测集契约与精度门禁
+
+- 已恢复 scoped planning，无未同步会话内容。
+- 已确认不读取/复制正式 `workspace_data`，不修改网页、现有公共接口或自动保存行为。
+- 已进入契约设计；等待确认门禁阈值策略后写专属设计文档并开始 TDD。
+- 00 已批准方案 A 及补充规则；已加载 `writing-plans` 和 `executing-plans`，执行方式为当前 worktree 内联 TDD。
+- 已创建专属设计文档 `docs/superpowers/specs/2026-07-28-page-recognition-golden-evaluation-design.md`。
+- 已创建实施计划 `docs/superpowers/plans/2026-07-28-page-recognition-golden-evaluation-plan.md`。
+
+### 第一阶段错误记录
+
+- 文档自审首次把“预期无匹配”的 `rg` 与字段扫描并行执行；`rg` 退出码 1 导致另一输出丢失。文档未变，后续改用 PowerShell 布尔扫描并分开核对。
+- 设计/计划自审通过：占位项 0，policy 必填字段与硬门禁均有对应设计和测试任务，`git diff --check` 通过。
+- 已进入 `executing-plans`，按用户指定在当前 worktree 内联执行，不使用子任务代理。
+- 已创建 3 份脱敏 JSON 夹具和 `test_page_recognition_evaluation.py`。
+- TDD RED：`& $env:PYTHON_BIN -m unittest test_page_recognition_evaluation.py` 按预期失败，唯一根因是评测模块尚不存在。
+- TDD GREEN：新增 `page_recognition_evaluation.py` 后目标测试 12/12 通过。
+- 脱敏 CLI 夹具门禁通过；报告 policy SHA-256 为 `57eab999aa047987e89f7cded1ba94853ca95d9722b331c8832cd535f8c2445e`，且 `automatic_saving_enabled=false`。
+- 实现范围审查通过；发现非有限数字 policy 的报告序列化边界，进入补充 TDD RED/GREEN。
+- 补充 TDD RED 失败于缺少 `policy:not_canonical_json`；最小修复后单测 GREEN，完整目标套件 13/13 通过。
+- 最终 Python：目标评测测试 13/13；完整回归 71/71（原 58 + 新 13）；`server.py` 与 `page_recognition_evaluation.py` 编译通过。
+- 最终 Node：分页命名、组合导出、taxonomy 拖拽三组回归全部通过。
+- 范围核对：10 个新增任务文件；受保护/正式数据/网页/依赖路径变更 0；生产 policy 夹具 0；`git diff --check` 通过。
+- 第一阶段实现结束，分支和 worktree 保留，等待 00 验收；不合并 `main`。
+- linked worktree 最终核对：`task/20-page-recognition`，基线/HEAD `079e6a63e8b33a0a77d1e426ba585539500f450e`；10 个交付文件未提交，尾随空白 0。
+
+## 00 首轮验收返工
+
+- 00 结论为暂不通过；明确要求当前 worktree 返工，不同步 main，不提交或合并。
+- 已使用 `receiving-code-review` 和 `systematic-debugging` 对照现有实现，五项意见均可在当前数据流中验证。
+- 下一步为五项分别新增 TDD RED；取得全部 RED 前不修改生产模块。
+- 首次返工定位命令把 Windows `*.json` 当路径参数，夹具检查退出 1 并丢失并行模块输出；未改文件，后续只使用明确文件名。
+- 五项独立 RED 均已取得；失败分别对应可信状态来源、双输入哈希、原始分数比较、XXX 规则和 YYY 保留值，现可进入最小修复。
+- RED 1：gold `target_state.manual_classification=true`、prediction 自报 false 时旧实现 `gate_passed=true`。
+- RED 2：报告不存在 `gold_sha256` / `predictions_sha256`。
+- RED 3：原始 2/3 小于策略 `0.6666666666668`，旧实现因展示舍入为 `0.666666666667` 而错误通过。
+- RED 4：空/保留/含连字符 XXX 未统一按正式规则拒绝，保留与连字符名称可进入注册表。
+- RED 5：gold YYY=`待确认` 未产生硬失败，prediction 保留 YYY 同样缺专属 fail-closed 错误。
+- GREEN 1：人工保护状态改从 gold `target_state.manual_classification` 读取；独立测试通过，prediction 自报 false 无法绕过。
+- GREEN 2：报告新增 gold/predictions canonical SHA-256；同 ID 内容变化哈希变化，重排键顺序哈希不变。
+- 第 3 项首次 GREEN 检查因基础夹具尚未添加可信 target_state 得到零分母；迁移夹具并删除 prediction 自报字段后重测。
+- GREEN 3：门禁改用 `Fraction(原始计数, 原始分母)`，2/3 边界测试正确失败；展示指标仍保留 12 位舍入。
+- GREEN 4：gold XXX 注册表拒绝空白、正式保留名和含连字符名称，独立测试通过。
+- GREEN 5：gold/prediction 普通 YYY 保留值分别拒绝或强制 pending；独立测试通过。
+- 返工目标套件当前 18/18 通过；设计、实施计划、夹具和 scoped planning 已同步五项新契约。
+- 返工最终验证：目标测试 18/18；完整 Python 76/76（原 58 + 新 18）；`server.py` 与评测模块编译通过；三组 Node 回归通过。
+- CLI 仍为 `automatic_saving_enabled=false`；gold SHA-256=`d1b7a3f266442c171fb122ed0ad1ad64af60a698eca959f7706a61b8e8ea1a78`；predictions SHA-256=`4a4a5ed3191d766ca03ff130fc7e5eca320a9c2ad224b54ee353304dd4b28f35`；test policy SHA-256=`57eab999aa047987e89f7cded1ba94853ca95d9722b331c8832cd535f8c2445e`。
+- 第一次 cached 审计：staged 10、missing 0、extra 0、forbidden 0、>1MB 0、unstaged 0、untracked 0；`git diff --cached --check` 通过。
+- 未提交、未合并；等待 00 二次验收。
+
+## 00 二次验收返工
+
+- 00 保留“不提交、不合并”要求；原 10 文件继续 staged。
+- 已使用 `receiving-code-review` 与 `systematic-debugging` 核对新增 P1，确认根因位于哈希失败未进入 hard gate，以及默认 JSON parser 接受非有限常量。
+- 下一步先新增内存 API 与文件/CLI 两组 RED；取得 RED 前不修改生产模块。
+- 内存 API RED：gold/predictions 分别注入 NaN、Infinity、-Infinity，6/6 子场景均错误 `gate_passed=true`。
+- 文件/CLI RED：对应 6/6 子场景均被默认 `json.loads` 接受，未返回 `input:<label>:invalid_json` 且错误通过。
+- 内存 API GREEN：gold/predictions 的 NaN、Infinity、-Infinity 共 6 个子场景均产生稳定 hard failure，严格 JSON 报告可输出。
+- 文件/CLI GREEN：对应 6 个子场景均返回 `invalid_json`，CLI 退出码 1。
+- 返工目标套件当前 20/20 通过；设计、计划和 scoped planning 已同步新增 canonical 输入硬门禁。
+- 三次验收前验证：目标测试 20/20；完整 Python 78/78（原 58 + 新 20）；`server.py` 与评测模块编译通过；三组 Node 回归通过。
+- 合法 CLI 哈希保持：gold=`d1b7a3f266442c171fb122ed0ad1ad64af60a698eca959f7706a61b8e8ea1a78`；predictions=`4a4a5ed3191d766ca03ff130fc7e5eca320a9c2ad224b54ee353304dd4b28f35`；test policy=`57eab999aa047987e89f7cded1ba94853ca95d9722b331c8832cd535f8c2445e`；自动保存关闭。
+- cached 审计：staged 10、missing 0、extra 0、forbidden 0、>1MB 0、binary 0、unstaged 0、untracked 0；`git diff --cached --check` 通过。
+- 未提交、未合并；等待 00 三次验收。
+- 尚未修改业务代码，尚未访问正式 `workspace_data`。
+
+## Tooling Issue
+
+- 默认 Python 3.12 无法运行 planning 恢复脚本；已记录错误，未重复失败操作。
+- scoped findings 首次追加补丁因上下文少一个空格而被拒绝；文件未改变，改用精确尾部上下文后成功。
+- 直接调用 `node --version` 失败，因为当前 PATH 无 Node；不重试同一命令，改用 Codex 打包依赖定位器。
