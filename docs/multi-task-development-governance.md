@@ -6,13 +6,27 @@
 
 `00 总控、架构与集成` 是唯一的集成入口。其他任务拥有功能领域，不拥有 `main`、正式数据或发布权限。
 
+## 1.1 用户可见任务名称
+
+所有长期任务的用户可见名称统一使用：
+
+`Mur Design｜编号 功能名称`
+
+功能名称必须使用用户能直接理解的中文，不显示 Git 分支、worktree、评测、policy 等内部术语。Git 分支和独立工作区仍使用下方表格中的内部名称，两者分开管理。
+
+示例：
+
+- `Mur Design｜00 总控、架构与集成`
+- `Mur Design｜20 页面识别与分类记忆`
+- `Mur Design｜30 图片资料库与素材识别`
+
 ## 2. 固定分支与独立工作区
 
 | 任务 | Git 分支 | 独立工作区 |
 | --- | --- | --- |
 | 10 PPT/PDF 导入与项目数据 | `task/10-import-data` | `.worktrees/10-import-data` |
 | 20 页面识别与分类记忆 | `task/20-page-recognition` | `.worktrees/20-page-recognition` |
-| 30 图片资料库与素材识别 | `task/30-asset-library` | `.worktrees/30-asset-library` |
+| 30 图片资料库与素材识别 | `task/30-image-library-material-recognition` | `.worktrees/30-image-library-material-recognition` |
 | 40 模板学习与版式结构 | `task/40-template-layout` | `.worktrees/40-template-layout` |
 | 50 方案制作与智能搭配 | `task/50-composition` | `.worktrees/50-composition` |
 | 60 预览、导出与 PPT 交付 | `task/60-export-delivery` | `.worktrees/60-export-delivery` |
