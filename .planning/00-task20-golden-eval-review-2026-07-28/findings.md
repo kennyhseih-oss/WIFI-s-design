@@ -84,3 +84,13 @@
 - Task 20 提交 `a1a3aa4d8723c8fb6db391ad454b98cf6680a488`：父提交为验收基线 `079e6a63e8b33a0a77d1e426ba585539500f450e`，位于 `task/20-page-recognition`，主题为 `feat: add page recognition evaluation gate`。
 - 提交差异恰为三次验收过的 10 个新增文件、1935 行；无额外路径。Task 20 worktree 已清洁，尚未合并。
 - 提交对象新鲜验证：目标 Python 20/20、完整 Python 78/78、双文件编译、三组 Node 回归全部通过。
+- 已从干净 main 受控合并 `task/20-page-recognition`，无冲突；合并结果新增仍为同一 10 个文件、1935 行。合并后回归待完成。
+- 合并后 main 回归：目标 Python 20/20、完整 Python 78/78、双文件编译、三组 Node 回归全部通过。
+- 合并结果 `86d273317cfa8d80e3a42992363bb9dbb0514aac`：父提交为 `3e63b6a` 与 Task 20 `a1a3aa4`；正常 CLI 退出码 0、门禁通过、自动保存关闭，三项 SHA-256 保持不变。
+- 正式 `workspace_data` 现有 1143 个文件，但合并差异未包含该目录；受保护路径未被跟踪或修改。
+
+## 集成交接结论
+
+- Task 20 已完成三次验收、提交并合并 main，当前没有待修复的验收阻塞项。
+- 正式黄金集、生产 policy 和自动保存仍未制定或启用；后续任务不得把测试 policy 当作生产策略。
+- Task 20 分支与 worktree 暂保留，便于审计和回滚；未执行删除操作。
