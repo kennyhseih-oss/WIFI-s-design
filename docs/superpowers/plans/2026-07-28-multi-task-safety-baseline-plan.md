@@ -117,18 +117,18 @@ Recalculate all business-code fingerprints and require them to match the pre-cha
 
 Record the backup path, manifest results, test counts, data hash, service health, worktree creation commands, rollback steps, and the exact condition under which tasks 10 through 90 may start. Stage these final documentation changes and re-run the staged-file safety review.
 
-- [ ] **Step 4: Create the first commit and tag**
+- [x] **Step 4: Create the baseline commits and tag**
 
-Create commit `chore: establish Mur Design safety baseline` and annotated tag `baseline-2026-07-28`. If no Git identity exists, set repository-local identity to `Mur Design 00 <mur-design-00@local>` and record it before committing.
+Create root commit `chore: establish Mur Design safety baseline`, then commit the final verification records and create annotated tag `baseline-2026-07-28` on that clean final state. If no Git identity exists, set repository-local identity to `Mur Design 00 <mur-design-00@local>` and record it before committing.
 
-- [ ] **Step 5: Verify Git boundaries and cleanliness**
+- [x] **Step 5: Verify Git boundaries and cleanliness**
 
 Require a clean `git status`, exactly one baseline branch, the baseline tag, zero ignored-path violations in `git ls-files`, and a successful `git check-ignore` for `.worktrees`.
 
-- [ ] **Step 6: Verify the running service after commit**
+- [x] **Step 6: Verify the running service after commit**
 
 Check the existing service health endpoint without starting recognition or generation work. Confirm the error log has no new baseline-related error.
 
-- [ ] **Step 7: Hand off the baseline**
+- [x] **Step 7: Hand off the baseline**
 
 Report the immutable commit ID, tag, backup path, manifest results, test counts, unchanged data hash, and the exact condition under which tasks 10 through 90 may start.

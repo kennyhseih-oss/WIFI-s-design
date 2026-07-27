@@ -229,3 +229,4 @@
 - 最终暂存安全门禁全部通过；候选保持 staged，尚未提交，进入完整业务回归与数据验证阶段。
 - 完整自动化回归通过：Python 58/58、Python 编译、3 组 Node 测试均为 0 失败。
 - 测试后业务代码、当前资料库、服务健康、错误日志和四组备份清单复验通过；已把恢复点、双数据哈希、测试结果和任务启用条件写入 `handoff.md`。
+- 已创建首次根提交 `21611cabe2ce4b6d10cb99a017a33edb5f2e3df8`（`chore: establish Mur Design safety baseline`）。准备提交最终完成记录并创建 `baseline-2026-07-28` 标签。
