@@ -1276,10 +1276,6 @@ function compositionPreviewIsReady(templateProjectId, pages, previewBusy = false
       && ((Array.isArray(page.sources) && page.sources.length > 0) || Object.keys(page.slot_assignments || {}).length > 0));
 }
 
-function compositionCanExport(templateProjectId, pages, confirmed = false) {
-  return confirmed === true && compositionPreviewIsReady(templateProjectId, pages);
-}
-
 function confirmCompositionPreview() {
   const ready = compositionPreviewIsReady(
     state.compositionTemplateProjectId,
@@ -1297,6 +1293,20 @@ function removeCompositionPage(pageId) {
   state.compositionConfirmed = false;
   renderComposition();
   persistComposition();
+}
+
+function compositionCanExport(templateProjectId, pages, confirmed = false, assets = []) {
+  if (confirmed !== true || !compositionPreviewIsReady(templateProjectId, pages)) return false;
+  const assetsById = new Map((Array.isArray(assets) ? assets : []).map((asset) => [String(asset?.id || ""), asset]));
+  return pages.every((page) => {
+    const sourceIds = [...new Set([...(Array.isArray(page.sources) ? page.sources : []), ...Object.values(page.slot_assignments || {})].map(String).filter(Boolean))];
+    const hasPendingAsset = page.pending === true || page.export_blocked === true || sourceIds.some((id) => {
+      const asset = assetsById.get(id);
+      return asset && (asset.review_state === "pending" || ["待确认", "其他/待确认"].includes(String(asset.category || "").trim()));
+    });
+    const hasMissingAsset = Array.isArray(assets) && assets.length > 0 && sourceIds.some((id) => !assetsById.has(id));
+    return !hasPendingAsset && !hasMissingAsset && sourceIds.length > 0;
+  });
 }
 
 function changeCompositionTemplate(event) {
@@ -1325,7 +1335,7 @@ function renderComposition() {
   templateSelect.value = state.compositionTemplateProjectId;
   templateSelect.onchange = changeCompositionTemplate;
   addButton.disabled = !state.compositionTemplateProjectId;
-  exportButton.disabled = state.compositionPreviewBusy || !compositionCanExport(state.compositionTemplateProjectId, state.compositionPages, state.compositionConfirmed);
+  exportButton.disabled = state.compositionPreviewBusy || !compositionCanExport(state.compositionTemplateProjectId, state.compositionPages, state.compositionConfirmed, state.library.assets);
   if (!state.compositionTemplateProjectId) {
     target.innerHTML = `<div class="empty-state compact"><div class="empty-icon">⌘</div><h4>先选择一份已学习模板</h4><p>请先在方案储存中选择“学习方案模板”，再为整套方案逐页添加。</p></div>`;
     return;
@@ -1341,6 +1351,10 @@ function renderComposition() {
     ${compositionReplacementMarkup(page)}
   </article>`).join("")}`;
   $("#confirmCompositionPreview")?.addEventListener("click", confirmCompositionPreview);
+  $$(".composition-card").forEach((card) => {
+    const previewPage = state.compositionPages.find((item) => item.id === card.dataset.compositionPage);
+    card.querySelector(".composition-preview-image")?.style.setProperty("aspect-ratio", String(compositionPreviewAspectRatio(previewPage)));
+  });
   $$(".composition-card").forEach((card) => {
     const page = state.compositionPages.find((item) => item.id === card.dataset.compositionPage);
     if (!page) return;
@@ -1395,7 +1409,7 @@ async function requestCompositionPreview() {
 }
 
 async function exportCompositionPpt() {
-  if (!compositionCanExport(state.compositionTemplateProjectId, state.compositionPages, state.compositionConfirmed)) {
+  if (!compositionCanExport(state.compositionTemplateProjectId, state.compositionPages, state.compositionConfirmed, state.library.assets)) {
     setStatus("请先完成预览并确认每一页", "error");
     return;
   }
@@ -1420,7 +1434,7 @@ async function exportCompositionPpt() {
     state.compositionConfirmed = false;
     setStatus(error.message, "error");
   } finally {
-    button.disabled = !compositionCanExport(state.compositionTemplateProjectId, state.compositionPages, state.compositionConfirmed);
+    button.disabled = !compositionCanExport(state.compositionTemplateProjectId, state.compositionPages, state.compositionConfirmed, state.library.assets);
   }
 }
 
