@@ -9,3 +9,5 @@
 - The rule explicitly skips `manual`, `manual-review`, `manual-delete`, and `manual-page-delete` sources so user decisions remain authoritative.
 - Formal service/data were not restarted or written during this pass; migration behavior was tested against an isolated temporary library.
 - The default Python and Node commands are unavailable on PATH. Codex bundled runtimes were used for verification.
+- Task 20 completed a read-only browser smoke check: preview click and Enter opened the matching page/image viewer; no save API was called.
+- Current `workspace_data/library.json` SHA-256 differs from the older handoff snapshot, so it was treated as existing user state and left untouched.
