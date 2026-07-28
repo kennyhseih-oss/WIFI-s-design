@@ -10,3 +10,4 @@
 - Task 80: merged as `ccd5338`; accessibility regression passed and full Python regression passed.
 - Task 90: merged as `791ec5f`; performance helper passed and full Python regression passed.
 - Final main verification: Python `106/106`; Node composition export, taxonomy drag, page naming, UI accessibility and performance tests all passed; `py_compile` and `node --check` passed; `git diff --check` passed; `main` is clean.
+- Follow-up Task 80 verification: a temporary isolated service was checked in Chrome at 1440x900 and 390x844. Both viewports had no horizontal overflow; navigation `aria-current` and `uploadStatus` `aria-live="polite"` were present; the taxonomy dialog focused `newTaxonomyCategory`, with 87 keyboard-focusable rows and 174 visible move buttons. No browser console/page errors were observed for the mobile check. The screenshot API itself remains an environment limitation and is explicitly recorded in Task 80 planning.
