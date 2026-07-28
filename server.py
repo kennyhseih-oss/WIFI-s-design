@@ -5084,6 +5084,8 @@ def migrate_library() -> None:
             if asset.get("manual_target"):
                 asset["manual_target"] = False
                 changed = True
+            if apply_non_material_asset_policy(asset):
+                changed = True
             if (
                 canonical_category(str(asset.get("category") or "")) == STYLE_REFERENCE_CATEGORY
                 and asset.get("excluded")

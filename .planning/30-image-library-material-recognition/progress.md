@@ -12,3 +12,4 @@
 - 已用 NVIDIA Python 完成 `server.py`/测试编译；自带轻量 TestCase harness 执行 Task 30 测试 `20/20` 通过。
 - `git diff --check` 通过；下一步提交当前 Task 30 变更并向 00 交付。
 - Task 30 提交：`0ba6edc feat: filter non-material page assets`；提交后工作区干净。
+- 追加启动迁移保护：已有文字/版式元素资产会标记为排除但保留文件引用；新增迁移回归后 Task 30 测试为 `21/21`。
