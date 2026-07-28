@@ -64,6 +64,8 @@ LIBRARY_WRITE_LOCK = threading.RLock()
 LIBRARY_CACHE_LOCK = threading.RLock()
 LIBRARY_CACHE: dict | None = None
 LIBRARY_CACHE_MTIME_NS = 0
+LIBRARY_RESPONSE_CACHE: bytes | None = None
+LIBRARY_RESPONSE_CACHE_MTIME_NS = 0
 TAXONOMY_CACHE: dict | None = None
 TAXONOMY_CACHE_MTIME_NS = 0
 COMPOSITION_ASPECT_CACHE_LOCK = threading.RLock()
@@ -1810,6 +1812,22 @@ def read_library() -> dict:
         return {"projects": [], "assets": [], "composition": [], "composition_template_project_id": ""}
 
 
+def library_response_bytes() -> bytes:
+    """Reuse the serialized library while the source file is unchanged."""
+    global LIBRARY_RESPONSE_CACHE, LIBRARY_RESPONSE_CACHE_MTIME_NS
+    with LIBRARY_CACHE_LOCK:
+        try:
+            mtime_ns = LIBRARY_FILE.stat().st_mtime_ns
+        except OSError:
+            mtime_ns = 0
+        if LIBRARY_RESPONSE_CACHE is not None and mtime_ns == LIBRARY_RESPONSE_CACHE_MTIME_NS:
+            return LIBRARY_RESPONSE_CACHE
+        payload = json_bytes(read_library())
+        LIBRARY_RESPONSE_CACHE = payload
+        LIBRARY_RESPONSE_CACHE_MTIME_NS = mtime_ns
+        return payload
+
+
 def _asset_review_revision(asset: dict) -> float:
     for key in ("draft_updated_at", "classification_saved_at"):
         try:
@@ -1851,7 +1869,7 @@ def _merge_live_asset_review_fields(library: dict) -> None:
 
 
 def write_library(library: dict) -> None:
-    global LIBRARY_CACHE, LIBRARY_CACHE_MTIME_NS, TAXONOMY_CACHE, TAXONOMY_CACHE_MTIME_NS
+    global LIBRARY_CACHE, LIBRARY_CACHE_MTIME_NS, LIBRARY_RESPONSE_CACHE, LIBRARY_RESPONSE_CACHE_MTIME_NS, TAXONOMY_CACHE, TAXONOMY_CACHE_MTIME_NS
     with LIBRARY_WRITE_LOCK:
         _merge_live_asset_review_fields(library)
         temporary = LIBRARY_FILE.with_suffix(".tmp")
@@ -1860,6 +1878,8 @@ def write_library(library: dict) -> None:
         with LIBRARY_CACHE_LOCK:
             LIBRARY_CACHE = copy.deepcopy(library)
             LIBRARY_CACHE_MTIME_NS = LIBRARY_FILE.stat().st_mtime_ns
+            LIBRARY_RESPONSE_CACHE = None
+            LIBRARY_RESPONSE_CACHE_MTIME_NS = 0
             TAXONOMY_CACHE = normalize_taxonomy(library.get("taxonomy"))
             TAXONOMY_CACHE_MTIME_NS = LIBRARY_CACHE_MTIME_NS
 
@@ -4994,7 +5014,9 @@ class AppHandler(BaseHTTPRequestHandler):
         print("[%s] %s" % (self.log_date_time_string(), format % args))
 
     def send_json(self, value: object, status: int = 200) -> None:
-        payload = json_bytes(value)
+        self.send_json_bytes(json_bytes(value), status)
+
+    def send_json_bytes(self, payload: bytes, status: int = 200) -> None:
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(payload)))
@@ -5037,7 +5059,7 @@ class AppHandler(BaseHTTPRequestHandler):
             self.send_json({"ok": True, "version": "0.2", "name": "Mur Design"})
             return
         if route == "/api/library":
-            self.send_json(read_library())
+            self.send_json_bytes(library_response_bytes())
             return
         if route == "/api/taxonomy":
             self.send_json(read_library().get("taxonomy", default_taxonomy()))
