@@ -18,3 +18,14 @@
 - 00 独立任务分支验证：5/5 Node 回归、`web/app.js` 语法、`web/` 简称零命中、`git diff --check` 全部通过。
 - 白名单审计：变更 5、意外文件 0、受保护路径 0、未跟踪文件 0。
 - Task 20 已由 00 按 5 文件白名单提交为 `e25f296`（`fix: hide internal page naming shorthand`），提交后分支工作区干净。
+- 00 验收记录初始提交为 `0b44789`；Task 20 已通过 `--no-ff` 合并到 `main`，合并提交为 `e85ed11`。
+- 已按最新 Web Interface Guidelines 复核 `web/app.js` 本轮变更：原有语义化 `select/input/button`、控件 `aria-label`、输入 `name`/`autocomplete` 和省略号占位均保留；本轮修改未新增可访问性或交互规范问题。
+- 服务 404 调试根因：`web/index.html` 引用 `/static/app.js?v=20260726-variation`，`server.py` 也只处理 `/static/` 路由；失败来自验收脚本错误请求 `/app.js`，不是项目回归。
+- 合并后 Python 完整回归为 `107/107`；`server.py` 与 `page_recognition_evaluation.py` 编译通过。
+- 正式 `library.json` 在完整 Python 前后 SHA-256 均为 `93B2E1F4C3C1AFF8A24CF52A2BA6329D4C5FB388470E0B2A4DCC76093847863E`。
+- 修正验证 URL 后，主分支 5/5 Node、JS 语法、`web/` 简称扫描、实际服务脚本简称扫描及 `git diff --check` 均通过；健康接口和首页均为 200，`workspace_data/server-error.log` 为 0 字节。
+- 浏览器异步加载后显示 2 个正式方案、225 张资料库图片、115 个识别页面、2 个风格，控制台警告/错误为 0。
+- 已储存方案页显示“管理页面类型”和“编辑分类”；已保存、待确认、已删除状态仍存在，页面可见文本无 `XXX/YYY`。
+- 页面类型管理弹窗只读检查：可见文案、ARIA 标签、占位符均无 `XXX/YYY`；“组合名称/固定名称”、用户新增与同步说明仍保留。
+- 已保存页面编辑器只读检查：ARIA 标签为“页面类型 / 已有细节类型 / 新建或编辑细节类型”，占位符为“新建或编辑细节类型…”，原分类值 `cover` 未改变；未点击保存。
+- 响应式检查：1280×720 与 390×844 下编辑器和可见控件均在视口内，页面无横向溢出、简称命中 0；窄屏保存按钮自然换行，不遮挡控件。
