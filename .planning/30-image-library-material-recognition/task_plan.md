@@ -10,8 +10,8 @@
 
 - [completed] 读取现有提取、识别、保存调用链并建立 RED 夹具
 - [completed] 实现字体/文字阴影排除与页面角色保存策略
-- [in_progress] 运行 Task 30 针对性回归、语法和差异检查
-- [pending] 提交 Task 30 交付并通知 00
+- [completed] 运行 Task 30 针对性回归、语法和差异检查
+- [completed] 提交 Task 30 交付并通知 00
 
 ## 约束
 

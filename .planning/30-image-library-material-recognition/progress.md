@@ -11,3 +11,4 @@
 - 已完成 GREEN：`is_non_material_text_asset()`、`apply_non_material_asset_policy()`、页面角色储存范围和识别候选过滤。
 - 已用 NVIDIA Python 完成 `server.py`/测试编译；自带轻量 TestCase harness 执行 Task 30 测试 `20/20` 通过。
 - `git diff --check` 通过；下一步提交当前 Task 30 变更并向 00 交付。
+- Task 30 提交：`0ba6edc feat: filter non-material page assets`；提交后工作区干净。
