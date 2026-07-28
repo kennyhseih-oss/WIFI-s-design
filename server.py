@@ -86,6 +86,12 @@ VISION_CATEGORIES = (
     "文字/版式元素",
     "待确认",
 )
+VISION_CATEGORY_ALIASES = {
+    "地毯": "饰品",
+    "地毯类": "饰品",
+    "窗帘": "材质/面料",
+    "窗帘布": "材质/面料",
+}
 STYLE_REFERENCE_CATEGORY = "空间效果图"
 STYLE_REFERENCE_SCOPE = "style"
 ASSET_PAGE_TYPES = (
@@ -109,7 +115,7 @@ OBJECT_TYPE_TAXONOMY = {
     "饰品": ("摆件", "器皿", "托盘", "烛台", "镜子", "靠垫", "地毯", "其他饰品"),
     "艺术品": ("挂画", "雕塑", "摄影作品", "艺术装置", "其他艺术品"),
     "花艺绿植": ("花艺", "盆栽", "大型绿植", "枝叶", "其他绿植"),
-    "材质/面料": ("石材", "木材", "金属", "玻璃", "皮革", "面料", "地毯材质", "其他材质"),
+    "材质/面料": ("石材", "木材", "金属", "玻璃", "皮革", "面料", "窗帘", "地毯材质", "其他材质"),
     "意向图": ("空间意向", "色彩意向", "生活方式", "其他意向"),
     "故事线意向图": ("故事线画面", "人物场景", "生活方式", "其他故事意向"),
     "主题意向图": ("主题画面", "概念图", "色彩意向", "其他主题意向"),
@@ -475,7 +481,21 @@ def normalize_object_type(category: str, raw_value: object) -> str:
     for option in sorted(options, key=len, reverse=True):
         if option in value:
             return option
-    return value
+    return ""
+
+
+def object_type_conflict_category(category: str, raw_value: object) -> str:
+    value = str(raw_value or "").strip()[:80]
+    if not value:
+        return ""
+    taxonomy = runtime_taxonomy()
+    for candidate_category, options in taxonomy.get("object_types", {}).items():
+        if candidate_category == category:
+            continue
+        for option in options:
+            if value == option or option in value:
+                return str(candidate_category)
+    return ""
 
 
 def normalize_asset_category(value: object) -> str:
@@ -3902,6 +3922,7 @@ RECOGNITION_CONTEXT_HINT = (
 
 def normalize_vision_result(result: dict) -> dict:
     category = str(result.get("category", "待确认"))
+    category = VISION_CATEGORY_ALIASES.get(category, category)
     if category in VISION_CATEGORIES:
         category = category_label_for(category)
     subcategory = str(result.get("subcategory", ""))[:120]
@@ -3923,7 +3944,25 @@ def normalize_vision_result(result: dict) -> dict:
         subcategory = "其他"
         object_type = ""
     else:
-        object_type = normalize_object_type(category, result.get("object_type") or subcategory)
+        raw_object_type = str(result.get("object_type") or "").strip()
+        object_type = normalize_object_type(category, raw_object_type)
+        if not object_type:
+            object_type = normalize_object_type(category, subcategory)
+        conflict_value = raw_object_type or subcategory
+        if not object_type and object_type_conflict_category(category, conflict_value):
+            category = "待确认"
+            subcategory = "其他"
+            object_type = ""
+        elif not object_type:
+            subcategory = "其他"
+            object_type = next(
+                (
+                    option
+                    for option in runtime_taxonomy().get("object_types", {}).get(category, ())
+                    if str(option).startswith("其他")
+                ),
+                "",
+            )
     page_types = normalize_asset_page_types(result.get("page_types"), category, object_type)
 
     return {
@@ -4204,6 +4243,10 @@ def apply_recognition_result(
     slide: dict | None = None,
     source_override: str | None = None,
 ) -> bool:
+    draft = asset.get("recognition_draft") if isinstance(asset.get("recognition_draft"), dict) else {}
+    manual_pending_draft = asset.get("review_state") == "pending" and draft.get("classification_source") == "manual-draft"
+    if is_manual_saved_asset(asset) or manual_pending_draft:
+        return False
     result = dict(result)
     if project is not None and slide is not None:
         result = enforce_effect_page_policy(result, asset, project, slide)
