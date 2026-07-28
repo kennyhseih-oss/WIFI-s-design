@@ -111,3 +111,35 @@
 - `node --check web/app.js` 通过，无 JavaScript 语法错误。
 - 最终独立复核：5/5 Node 通过，`web/` 简称命中 0，预期变更文件 5，staged 文件 0，分支为 `task/20-page-recognition@e718433`。
 - 已向 Task 40 发送 `ROUTE_COMPLETE route-40-20-20260729-001`，并向 00 发送完成摘要；未提交、未合并。
+
+## 2026-07-29 A332-CCD 导入前识别准备
+
+- 收到 00 跨任务协调：仅准备 Task 20 识别路径，目标 `project_id=177dfe7f1f994464822c752d61f193d0`，不读取或写入正式数据，等待 Task 10 和 00 正式执行指令。
+- 已读取 `MEMORY.md` 的长期数据保护约束及分页识别代码入口；初核确认新页面类型仅由人工 API 创建，受控识别的未命中结果保持待确认。
+- 已完成只读函数与回归核对：Task 10 的导入前置应调用 `apply_import_page_naming()`，不是会产生候选的常规受控识别路径；待继续核对其调用点。
+- 已确认导入处理会在正式写库前调用 `apply_import_page_naming()`；Task 20 无需新增代码或接口。
+- 只读回归验证：`test_recognition_pipeline.py` 31/31 通过。
+- 准备工作结束，等待 Task 10 的导入前置状态和 00 的正式执行指令；未读取或写入正式 `workspace_data`。
+
+## 2026-07-29 A332 已导入项目只读评估
+
+- 收到 00 追加问题：评估已导入项目的安全只读分类与候选生成能力；不读取或写入正式数据，不新增接口。
+- 已确认受控分页函数均原地修改传入项目；深拷贝可隔离推演，但当前不存在受支持的项目级 dry-run 入口。
+- 已核对现有识别 API：仅处理图片素材，且 A332 `storage=pending` 会被拒绝；没有分页命名候选入口。
+- 已确认不能对正式 A332 直接调用受控分页函数：它会重置非人工页，可能覆盖 10 页 `import-memory` 结果。结论与最小只读预览方案已准备回报 00；未读写正式数据，未新增代码或接口。
+
+## 2026-07-29 已导入项目页面类型识别
+
+- 00 转交用户已确认的新功能：当前方案点击“识别页面类型”后运行专用分页名称识别；不调用图片识别、不要求 storage mode。
+- 设计已限定为 Task 20：复用已有页面类型/细节类型/记忆，不创建页面类型；人工与删除页不覆盖；不确定结果保留待确认候选，不写分类记忆。
+- 当前进入 TDD RED，尚未修改生产后端或网页代码。
+- 定位 API 测试时，PowerShell 下 `rg test_*.py` 触发 Windows 路径通配符错误（退出码 1）；未修改文件，改为使用 `rg --glob 'test_*.py'`。
+- TDD RED：后端目标测试失败于 `AssertionError: recognize_existing_project_page_names is not implemented`；Node 目标测试失败于 `Error: recognizeProjectPageNames helper was not found`。两项均为预期的缺失功能失败。
+- 首次 GREEN 补丁被 `apply_patch` 完整拒绝：`openProject` 局部变量上下文不匹配；未修改生产文件，已读取精确上下文并拆分补丁。
+- 首次 GREEN 运行时 Node 断言过窄（要求按钮文本紧邻 `>`，但按钮存在 aria 属性）；已改为校验按钮 id、属性和状态文本，不放宽功能契约。
+- 最小实现已完成：`server.py` 新增 `recognize_existing_project_page_names()` 与 `POST /api/projects/{id}/page-name-recognition`；`web/app.js` 新增“识别页面类型”按钮、running/completed/failed 三态和完成后刷新。
+- 后端目标测试 GREEN：1/1；Node 页面命名目标测试 GREEN，输出 `page naming UI helper tests passed`。
+- 完整 Python 回归：108/108 通过；`server.py`、`page_recognition_evaluation.py` 编译通过。
+- 完整 Node 回归：页面命名、taxonomy 拖拽、可访问性、性能优化、组合导出 5/5 通过；`web/app.js` 语法检查通过。
+- 提交前最终验证：Python 108/108、5 组 Node、Python/JS 检查和 `git diff --check` 全部通过；没有调用正式方案或 `workspace_data`。
+- 预期交付文件 7 个：`server.py`、`web/app.js`、2 个目标测试和 3 个 Task 20 scoped planning 文件。

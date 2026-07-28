@@ -19,6 +19,7 @@ function extractFunction(name) {
 }
 
 const patchSlidePageNameSource = extractFunction('patchSlidePageName');
+const recognizeProjectPageNamesSource = extractFunction('recognizeProjectPageNames');
 const helpers = [
   'escapeHtml',
   'splitPageName',
@@ -137,6 +138,17 @@ assert.doesNotMatch(sandbox.results.editorHtml, /选择 XXX|已有 YYY|新建或
 assert.doesNotMatch(source, /XXX|YYY/);
 assert.match(patchSlidePageNameSource, /await loadLibrary\(false\);[\s\S]*openProject\(projectId\)/);
 assert.doesNotMatch(patchSlidePageNameSource, /openProject\(projectId\);[\s\S]*loadLibrary\(false\)/);
+assert.match(source, /id="recognizePageNames"/);
+assert.match(source, /识别页面类型/);
+assert.match(source, /正在识别页面类型/);
+assert.match(source, /识别完成/);
+assert.match(source, /识别失败，重试/);
+assert.match(recognizeProjectPageNamesSource, /\/api\/projects\/\$\{projectId\}\/page-name-recognition/);
+assert.match(recognizeProjectPageNamesSource, /method:\s*"POST"/);
+assert.match(recognizeProjectPageNamesSource, /正在识别页面类型/);
+assert.match(recognizeProjectPageNamesSource, /state\.pageNameRecognition\.projectId === projectId/);
+assert.match(recognizeProjectPageNamesSource, /await loadLibrary\(false\);[\s\S]*openProject\(projectId\)/);
+assert.doesNotMatch(recognizeProjectPageNamesSource, /\/recognize\/(?:local|cloud)|storage_mode|storageMode/);
 
 const invalidSandbox = {};
 assert.throws(
