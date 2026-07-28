@@ -35,13 +35,13 @@
           </label>
           <div id="selectedFile" class="selected-file hidden"></div>
           <button id="uploadButton" class="primary-button" type="button" disabled>储存方案</button>
-          <div id="uploadStatus" class="upload-status" role="status"></div>
+          <div id="uploadStatus" class="upload-status" role="status" aria-live="polite" aria-atomic="true"></div>
         </section>
         <nav class="side-nav" aria-label="工作区导航">
-          <button class="nav-item active" type="button" data-view="overview"><span>◈</span>方案储存</button>
-          <button class="nav-item" type="button" data-view="assets"><span>▦</span>图片资料库</button>
-          <button class="nav-item" type="button" data-view="styles"><span>◌</span>风格档案</button>
-          <button class="nav-item" type="button" data-view="composition"><span>＋</span>方案制作</button>
+          <button class="nav-item active" type="button" data-view="overview" aria-current="page"><span aria-hidden="true">◈</span>方案储存</button>
+          <button class="nav-item" type="button" data-view="assets"><span aria-hidden="true">▦</span>图片资料库</button>
+          <button class="nav-item" type="button" data-view="styles"><span aria-hidden="true">◌</span>风格档案</button>
+          <button class="nav-item" type="button" data-view="composition"><span aria-hidden="true">＋</span>方案制作</button>
         </nav>
         <div class="sidebar-note"><span class="note-title">资料位置</span><span>workspace_data</span></div>
       </aside>
@@ -95,8 +95,8 @@
             <label class="filter-control"><span>来源项目</span><select id="projectFilter" class="small-select"><option value="all">全部项目</option></select></label>
           </div>
           <div id="assetReviewPanel" class="asset-review-panel hidden"></div>
-          <div id="assetResultSummary" class="asset-result-summary"></div>
-          <div class="asset-bulkbar"><label class="select-visible"><input id="selectVisibleAssets" type="checkbox"><span>选择当前结果</span></label><span id="selectedAssetCount">未选择</span><button id="bulkDeleteButton" class="bulk-delete-button" type="button" disabled>批量删除</button></div>
+          <div id="assetResultSummary" class="asset-result-summary" role="status" aria-live="polite" aria-atomic="true"></div>
+          <div class="asset-bulkbar"><label class="select-visible"><input id="selectVisibleAssets" type="checkbox"><span>选择当前结果</span></label><span id="selectedAssetCount" role="status" aria-live="polite" aria-atomic="true">未选择</span><button id="bulkDeleteButton" class="bulk-delete-button" type="button" disabled>批量删除</button></div>
           <div id="assetGrid" class="asset-groups"></div>
         </section>
 
