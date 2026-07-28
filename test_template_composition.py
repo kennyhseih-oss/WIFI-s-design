@@ -530,6 +530,36 @@ class CompositionPlanTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "选择图片"):
             server.build_composition_export_plan(library)
 
+    def test_export_plan_rejects_pending_asset(self):
+        library = self.make_library()
+        library["assets"][0]["review_state"] = "pending"
+        with self.assertRaisesRegex(ValueError, "待确认"):
+            server.build_composition_export_plan(library)
+
+    def test_export_rejects_missing_asset_file_before_writing_output(self):
+        library = self.make_library()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = Presentation()
+            source.slides.add_slide(source.slide_layouts[6])
+            source.save(root / "source.pptx")
+            output = root / "missing-asset-output.pptx"
+            with self.assertRaisesRegex(FileNotFoundError, "找不到资料库图片"):
+                server.export_composition_pptx(
+                    library,
+                    output,
+                    originals_dir=root,
+                    assets_dir=root / "missing-assets",
+                    temp_root=root / "missing-scratch",
+                )
+
+    def test_delivery_check_rejects_invalid_pptx(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "invalid-output.pptx"
+            output.write_bytes(b"not a pptx")
+            with self.assertRaisesRegex(ValueError, "交付文件"):
+                server.validate_composition_export_delivery(output, expected_slide_count=1)
+
     def test_unknown_slot_cannot_consume_an_exact_asset_needed_by_a_later_slot(self):
         slots = [
             {

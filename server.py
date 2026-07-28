@@ -15,6 +15,7 @@ import threading
 import time
 import traceback
 import uuid
+import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
@@ -1068,6 +1069,8 @@ def build_composition_export_plan(library: dict) -> dict:
             asset = assets_by_id.get(str(asset_id))
             if asset is None or asset.get("excluded") or is_style_reference_asset(asset):
                 continue
+            if composition_asset_is_export_blocked(asset):
+                raise ValueError(f"第 {index} 页包含待确认图片，请先完成分类")
             selected_assets.append(asset)
         if not selected_assets:
             raise ValueError(f"请为第 {index} 页选择图片")
@@ -1342,6 +1345,46 @@ def composition_export_is_confirmed(payload: object) -> bool:
     return isinstance(payload, dict) and payload.get("confirmed") is True
 
 
+def composition_asset_is_export_blocked(asset: dict) -> bool:
+    if not isinstance(asset, dict):
+        return True
+    if str(asset.get("review_state") or "").strip().lower() == "pending":
+        return True
+    category = str(asset.get("category") or "").strip()
+    return category in {"待确认", "其他/待确认"}
+
+
+def validate_composition_export_delivery(output_path: Path, expected_slide_count: int | None = None) -> dict:
+    output_path = Path(output_path)
+    try:
+        size = output_path.stat().st_size
+    except OSError as error:
+        raise ValueError("交付文件不存在") from error
+    if size <= 0 or not zipfile.is_zipfile(output_path):
+        raise ValueError("交付文件不是有效 PPTX")
+    try:
+        with zipfile.ZipFile(output_path) as archive:
+            broken_member = archive.testzip()
+    except (OSError, zipfile.BadZipFile) as error:
+        raise ValueError("交付文件无法读取") from error
+    if broken_member:
+        raise ValueError("交付文件包含损坏内容")
+    try:
+        from pptx import Presentation
+
+        slide_count = len(Presentation(str(output_path)).slides)
+    except Exception as error:
+        raise ValueError("交付文件无法读取") from error
+    if expected_slide_count is not None and slide_count != int(expected_slide_count):
+        raise ValueError("交付文件页数与方案不一致")
+    return {
+        "filename": output_path.name,
+        "size": size,
+        "slide_count": slide_count,
+        "sha256": hashlib.sha256(output_path.read_bytes()).hexdigest(),
+    }
+
+
 def prepare_composition_assignment_images(plan: dict, assets_dir: Path, temp_dir: Path) -> int:
     from PIL import Image, ImageOps
 
@@ -1515,14 +1558,14 @@ def export_composition_pptx(
             target.name = f"Mur Design Asset {page['order']}-{assignment.get('slot', replaced_count)}"
             replaced_count += 1
     presentation.save(str(output_path))
-    if not output_path.exists():
-        raise RuntimeError("Mur Design 没有生成 PPT 文件")
+    delivery = validate_composition_export_delivery(output_path, expected_slide_count=len(plan.get("pages", [])))
     return {
         "path": str(output_path),
         "slide_count": len(plan.get("pages", [])),
         "replaced_count": replaced_count,
         "removed_off_canvas_count": removed_off_canvas_count,
         "prepared_background_count": prepared_count,
+        "delivery": delivery,
         "plan": plan,
     }
 
@@ -4950,6 +4993,11 @@ class AppHandler(BaseHTTPRequestHandler):
                     "url": f"/media/exports/{filename}",
                     "slide_count": result["slide_count"],
                     "replaced_count": result["replaced_count"],
+                    "delivery": {
+                        "size": result["delivery"]["size"],
+                        "slide_count": result["delivery"]["slide_count"],
+                        "sha256": result["delivery"]["sha256"],
+                    },
                 })
             except (ValueError, FileNotFoundError, RuntimeError, OSError) as error:
                 self.send_json({"error": f"生成 PPT 失败：{error}"}, 400)
