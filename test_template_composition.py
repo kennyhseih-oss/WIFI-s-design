@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from PIL import Image
 from pptx import Presentation
 from pptx.util import Inches
+from reportlab.pdfgen import canvas as pdf_canvas
 
 import server
 from server import extract_template_profile
@@ -39,6 +40,60 @@ class TemplateLearningTests(unittest.TestCase):
         profile = extract_template_profile(self.source, slide_numbers=[2])
         self.assertEqual(profile["slide_count"], 1)
         self.assertEqual([slide["number"] for slide in profile["slides"]], [2])
+
+    def test_pdf_template_learning_preserves_canvas_ratio_and_slot_layout_metadata(self):
+        source = self.root / "source.pdf"
+        pdf = pdf_canvas.Canvas(str(source), pagesize=(720, 540))
+        pdf.drawImage(str(self.images[0]), 72, 72, width=360, height=270)
+        pdf.showPage()
+        pdf.setPageSize((612, 792))
+        pdf.drawImage(str(self.images[1]), 72, 144, width=306, height=396)
+        pdf.save()
+
+        profile = extract_template_profile(source, slide_numbers=[2])
+
+        self.assertEqual(profile["source"], "pdf")
+        self.assertEqual(profile["slide_count"], 1)
+        slide = profile["slides"][0]
+        layout = slide["layout"]
+        self.assertEqual(slide["number"], 2)
+        self.assertEqual(layout["canvas"], {"width": 612.0, "height": 792.0})
+        self.assertAlmostEqual(layout["perspective"]["canvas_aspect_ratio"], 612 / 792, places=6)
+        self.assertEqual(layout["perspective"]["depth_order"][0]["slot"], 0)
+        self.assertEqual(layout["perspective"]["depth_order"][0]["layer_index"], 0)
+        self.assertAlmostEqual(layout["elements"][1]["aspect_ratio"], 612 / 792, places=6)
+
+    def test_template_page_selection_deduplicates_and_excludes_deleted_pages(self):
+        project = {
+            "slides": [
+                {"number": 1},
+                {"number": 2, "deleted": True},
+                {"number": 3},
+            ],
+        }
+
+        selected = server.normalize_project_slide_numbers(project, [3, 1, 3, 2, 99])
+
+        self.assertEqual(selected, [1, 3])
+        with self.assertRaisesRegex(ValueError, "至少勾选一个"):
+            server.normalize_project_slide_numbers(project, [2, 99])
+
+    def test_repeated_template_learning_replaces_profile_with_latest_selected_pages(self):
+        project = {
+            "slides": [{"number": number} for number in (1, 2, 3)],
+            "template_profile": extract_template_profile(self.source, slide_numbers=[1, 2, 3]),
+            "template_page_numbers": [1, 2],
+            "storage_mode": "template",
+        }
+        library = {"projects": [project], "assets": []}
+
+        server.set_project_storage_mode(library, project, "template", [2, 3, 3])
+
+        self.assertEqual(project["template_page_numbers"], [2, 3])
+        self.assertEqual(
+            [slide["number"] for slide in project["template_profile"]["slides"]],
+            [2, 3],
+        )
 
     def test_template_learning_persists_page_perspective_metadata(self):
         profile = extract_template_profile(self.source, slide_numbers=[2])

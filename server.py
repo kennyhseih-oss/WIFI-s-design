@@ -3553,7 +3553,23 @@ def extract_template_profile(path: Path, slide_numbers: list[int] | set[int] | t
                 width, height = 1.0, 1.0
             image_count = len(getattr(page, "images", []) or [])
             elements = [{"kind": "text", "left": 0, "top": 0, "width": 1, "height": 1}]
-            elements.extend({"kind": "image", "slot": slot, "left": 0, "top": 0, "width": 1, "height": 1} for slot in range(image_count))
+            canvas_aspect_ratio = round(width / height, 6) if width > 0 and height > 0 else 0.0
+            elements.extend(
+                {
+                    "kind": "image",
+                    "slot": slot,
+                    "left": 0,
+                    "top": 0,
+                    "width": 1,
+                    "height": 1,
+                    "aspect_ratio": canvas_aspect_ratio,
+                    "shape_path": [slot],
+                    "layer_index": slot,
+                    "layer_path": [slot],
+                    "rotation": 0,
+                }
+                for slot in range(image_count)
+            )
             layout = {"canvas": {"width": width, "height": height}, "elements": elements}
             layout["perspective"] = derive_template_perspective_metadata(layout)
             profiles.append({"number": slide_number, "layout": layout})
@@ -3620,8 +3636,17 @@ def set_project_storage_mode(library: dict, project: dict, mode: str, slide_numb
         project["template_original_image_count"] = len(project_assets) or int(project.get("template_original_image_count", 0) or 0)
         project["template_learned"] = True
         project["template_saved"] = True
-        if not isinstance(project.get("template_profile"), dict):
-            project["template_profile"] = build_template_profile(project)
+        template_profile = project.get("template_profile")
+        if not isinstance(template_profile, dict):
+            template_profile = build_template_profile(project)
+        selected_numbers = set(numbers)
+        learned_slides = [
+            slide for slide in template_profile.get("slides", [])
+            if isinstance(slide, dict) and int(slide.get("number", 0) or 0) in selected_numbers
+        ]
+        template_profile["slides"] = learned_slides
+        template_profile["slide_count"] = len(learned_slides)
+        project["template_profile"] = template_profile
         project["storage_mode"] = "template"
         previous_template_recognition = project.get("template_recognition") or {}
         if previous_template_recognition.get("status") != "completed":
