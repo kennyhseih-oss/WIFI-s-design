@@ -1,5 +1,13 @@
 # Mur Design 交接
 
+## 2026-07-29 服务重启与人工分类迁移保护
+
+- 首次重启发现启动迁移把 7 个素材的 `object_type` 清空，其中 2 个 `manual`、1 个 `manual-review`、4 个 `manual-delete`；服务已立即停止，重启前资料库已备份到 `I:\Codex镜像\codex临时文件\mur-design-service-restart-20260728-235851`。
+- 根因是 `migrate_library()` 对所有素材调用 `ensure_asset_taxonomy()`，没有跳过用户人工来源；修复后 `manual`、`manual-review`、`manual-delete` 和 `manual-page-delete` 不再被系统 taxonomy 迁移覆盖。
+- 正式 `library.json` 已原子恢复到重启前 SHA-256 `93B2E1F4C3C1AFF8A24CF52A2BA6329D4C5FB388470E0B2A4DCC76093847863E`；修复后的隔离迁移和正式重启均保持该哈希不变。
+- TDD 目标测试先分别复现人工保存和人工删除记录被清空，再完成修复；完整 Python `107/107`、5 组 Node、Python/Node 语法检查全部通过。
+- 当前服务运行于 `http://127.0.0.1:8765/`，健康接口和首页均返回 200，`server-error.log` 为 0 字节。
+
 ## 2026-07-28 多任务开发安全基线
 
 - 当前仓库已初始化为 `main`，功能任务必须使用 `docs/multi-task-development-governance.md` 中登记的独立分支和 `.worktrees` 目录；只有 00 可以合并、迁移正式数据和发布。

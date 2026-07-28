@@ -557,6 +557,8 @@ def ensure_asset_taxonomy(
     project: dict | None = None,
 ) -> bool:
     previous = (asset.get("object_type"), asset.get("page_types"))
+    if is_manual_saved_asset(asset) or asset.get("classification_source") in {"manual-delete", "manual-page-delete"}:
+        return False
     raw_category = str(asset.get("category") or "待确认").strip()
     category = normalize_asset_category(raw_category)
     unknown_category = category != raw_category

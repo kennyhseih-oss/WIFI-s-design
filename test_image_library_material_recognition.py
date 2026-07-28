@@ -1,4 +1,5 @@
 import copy
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,14 +19,26 @@ class ImageLibraryMaterialRecognitionTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.original_library_file = server.LIBRARY_FILE
+        self.original_library_cache = server.LIBRARY_CACHE
+        self.original_library_cache_mtime = server.LIBRARY_CACHE_MTIME_NS
+        self.original_library_response_cache = server.LIBRARY_RESPONSE_CACHE
+        self.original_library_response_cache_mtime = server.LIBRARY_RESPONSE_CACHE_MTIME_NS
         self.original_taxonomy_cache = server.TAXONOMY_CACHE
         self.original_taxonomy_cache_mtime = server.TAXONOMY_CACHE_MTIME_NS
         server.LIBRARY_FILE = Path(self.temp_dir.name) / "library.json"
+        server.LIBRARY_CACHE = None
+        server.LIBRARY_CACHE_MTIME_NS = 0
+        server.LIBRARY_RESPONSE_CACHE = None
+        server.LIBRARY_RESPONSE_CACHE_MTIME_NS = 0
         server.TAXONOMY_CACHE = None
         server.TAXONOMY_CACHE_MTIME_NS = 0
 
     def tearDown(self):
         server.LIBRARY_FILE = self.original_library_file
+        server.LIBRARY_CACHE = self.original_library_cache
+        server.LIBRARY_CACHE_MTIME_NS = self.original_library_cache_mtime
+        server.LIBRARY_RESPONSE_CACHE = self.original_library_response_cache
+        server.LIBRARY_RESPONSE_CACHE_MTIME_NS = self.original_library_response_cache_mtime
         server.TAXONOMY_CACHE = self.original_taxonomy_cache
         server.TAXONOMY_CACHE_MTIME_NS = self.original_taxonomy_cache_mtime
         self.temp_dir.cleanup()
@@ -221,6 +234,57 @@ class ImageLibraryMaterialRecognitionTests(unittest.TestCase):
         self.assertEqual(remembered["subcategory"], "地毯")
         self.assertEqual(remembered["object_type"], "地毯")
         self.assertNotIn("classification_source", asset)
+
+    def test_startup_migration_preserves_manual_saved_classification(self):
+        manual_asset = {
+            "id": "asset-manual-migration",
+            "project_id": "project",
+            "category": "饰品",
+            "subcategory": "卧室饰品意向图",
+            "object_type": "装饰画",
+            "page_types": ["other"],
+            "classification_source": "manual",
+            "excluded": False,
+        }
+        manual_delete_asset = {
+            "id": "asset-manual-delete-migration",
+            "project_id": "project",
+            "category": "待确认",
+            "subcategory": "人物",
+            "object_type": "人物",
+            "page_types": ["other"],
+            "classification_source": "manual-delete",
+            "excluded": True,
+        }
+        library = {
+            "projects": [{"id": "project", "slides": [], "recognition": {"status": "stored"}}],
+            "assets": [manual_asset, manual_delete_asset],
+            "composition": [],
+            "composition_template_project_id": "",
+            "classification_memory": [],
+            "asset_classification_memory": [],
+            "page_type_schema_version": server.PAGE_TYPE_SCHEMA_VERSION,
+            "taxonomy": server.default_taxonomy(),
+        }
+        server.LIBRARY_FILE.write_text(json.dumps(library, ensure_ascii=False), encoding="utf-8")
+
+        server.migrate_library()
+
+        migrated_assets = {
+            asset["id"]: asset
+            for asset in json.loads(server.LIBRARY_FILE.read_text(encoding="utf-8"))["assets"]
+        }
+        migrated = migrated_assets[manual_asset["id"]]
+        self.assertEqual(migrated["category"], manual_asset["category"])
+        self.assertEqual(migrated["subcategory"], manual_asset["subcategory"])
+        self.assertEqual(migrated["object_type"], manual_asset["object_type"])
+        self.assertEqual(migrated["page_types"], manual_asset["page_types"])
+        self.assertEqual(migrated["classification_source"], "manual")
+        migrated_delete = migrated_assets[manual_delete_asset["id"]]
+        self.assertEqual(migrated_delete["subcategory"], manual_delete_asset["subcategory"])
+        self.assertEqual(migrated_delete["object_type"], manual_delete_asset["object_type"])
+        self.assertEqual(migrated_delete["classification_source"], "manual-delete")
+        self.assertTrue(migrated_delete["excluded"])
 
 
 if __name__ == "__main__":
