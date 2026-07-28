@@ -198,6 +198,10 @@ def is_non_material_text_asset(asset: dict | None, result: dict | None = None) -
 
 def apply_non_material_asset_policy(asset: dict, result: dict | None = None) -> bool:
     """Exclude text/shadow assets while retaining the original file and record."""
+    # A user decision is authoritative; automated content rules cannot rewrite it.
+    source = str(asset.get("classification_source") or "").strip()
+    if source in {"manual", "manual-review", "manual-delete", "manual-page-delete"}:
+        return False
     if not is_non_material_text_asset(asset, result):
         return False
     asset.update({

@@ -321,6 +321,34 @@ class ImageLibraryMaterialRecognitionTests(unittest.TestCase):
         self.assertEqual(migrated["filename"], "text-shadow-migration.png")
         self.assertEqual(migrated["classification_source"], "content-rule")
 
+    def test_startup_migration_preserves_manual_text_asset_decision(self):
+        manual_asset = {
+            "id": "manual-text-migration",
+            "project_id": "project",
+            "filename": "manual-text-migration.png",
+            "category": "文字/版式元素",
+            "object_type": "装饰文字",
+            "classification_source": "manual",
+            "excluded": False,
+        }
+        library = {
+            "projects": [{"id": "project", "slides": [], "recognition": {"status": "stored"}}],
+            "assets": [manual_asset],
+            "composition": [],
+            "composition_template_project_id": "",
+            "classification_memory": [],
+            "asset_classification_memory": [],
+            "page_type_schema_version": server.PAGE_TYPE_SCHEMA_VERSION,
+            "taxonomy": server.default_taxonomy(),
+        }
+        server.LIBRARY_FILE.write_text(json.dumps(library, ensure_ascii=False), encoding="utf-8")
+
+        server.migrate_library()
+
+        migrated = json.loads(server.LIBRARY_FILE.read_text(encoding="utf-8"))["assets"][0]
+        self.assertFalse(migrated["excluded"])
+        self.assertEqual(migrated["classification_source"], "manual")
+
     def test_text_shadow_category_is_marked_non_material(self):
         self.assertTrue(is_non_material_text_asset({
             "category": "文字/版式元素",
