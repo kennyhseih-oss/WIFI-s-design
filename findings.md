@@ -398,3 +398,11 @@ Skill 应按任务类型强制使用，而不是每次无差别全部调用。�
 - 迁移初检时分支临时名为 `codex/mur-design30`，最终审计时已切换为治理文档规定的 `task/30-image-library-material-recognition`；HEAD 和未提交改动未因此丢失。
 - 全量回归证据：Python 语法检查 `7` 个文件通过，Node 语法检查 `4` 个文件通过，Task 30 隔离测试 `10/10` 通过，`git diff --check` 无输出。
 - 自动保存/依赖边界：本轮 diff 没有新增 `write_library`、`auto-save` 或 `system-auto`；根目录没有 `package.json`、`requirements.txt`、`pyproject.toml` 等依赖清单被修改或新增。
+
+# 2026-07-28 00 自动分派与职责边界
+
+- `docs/multi-task-development-governance.md` 已有 10–90 固定职责表和 00 集成门禁，但此前没有规定用户命令的统一入口、自动转交和越界拒绝动作。
+- `docs/codex-task-setup-guide.md` 原有按功能列出的分流清单，但用户仍可能误以为需要自行打开子任务或复制命令；本轮补充了“只发给 00”的自然语言入口、分派表和错发示例。
+- 已定位 10–90 线程 ID，可由 Codex 线程消息工具直接发送统一职责通知，不需要用户逐一复制。
+- 当前 `main` 为 `7fddcf3`，工作树干净；本轮只涉及两份文档和规划记录，不触碰业务代码、正式 `workspace_data`、导出、日志或依赖。
+- 会话恢复脚本因本机 Python 解释器报 `source code string cannot contain null bytes` 无法运行；已停止重复尝试，继续使用已有交接和规划文件恢复上下文。

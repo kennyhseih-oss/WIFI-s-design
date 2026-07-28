@@ -252,3 +252,12 @@
 - 测试导入仅在本 worktree 创建了 5 个空 `workspace_data` 子目录、无文件且非链接；确认目标位于本 worktree 后已清理，最终 `workspace_data` 不存在。
 - 当前任务回归完成：Python 全量语法 `7` 个文件通过，Node 全量语法 `4` 个文件通过，Task 30 目标测试 `10/10` 通过，`git diff --check` 通过。
 - 边界审计完成：本轮 diff 未新增 `write_library`/自动保存逻辑；未发现依赖清单文件；正式 `workspace_data` 未读写，独立 worktree 测试目录已清理。
+
+# 2026-07-28 00 自动分派与职责边界
+
+- 已读取 `handoff.md`、根规划记录、`findings.md`、`progress.md`、治理规则和操作手册；确认 10–90 已验收合并，当前缺口是自动分派和越界处理规则。
+- `session-catchup.py` 第 1 次尝试失败：系统 Python 初始化报 `source code string cannot contain null bytes`；未继续重复执行，错误已转入 `findings.md`。
+- 已确认当前 `main` 为 `7fddcf3` 且干净，`.gitignore` 正确排除 `.worktrees`、`.planning/.active_plan`、`workspace_data`、`outputs` 和设计资料目录。
+- 已修改 `docs/multi-task-development-governance.md`：新增 5.1“用户命令自动分派与职责越界”，规定统一入口、主任务/协同任务、越界拒绝和 UI→80、素材→30、页面分类→20、性能→90 的示例。
+- 已修改 `docs/codex-task-setup-guide.md`：新增 5.0 统一入口分派表和 5.1 错发任务处理说明，用户不再需要自行判断任务或复制命令。
+- 下一步：向 10–90 发送统一职责通知，提交文档并运行结构与 Git 清洁度验证。
