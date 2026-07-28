@@ -4,6 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from PIL import Image
+
 import server
 from server import (
     apply_recognition_result,
@@ -32,7 +34,10 @@ class ImageLibraryMaterialRecognitionTests(unittest.TestCase):
         self.original_library_response_cache_mtime = server.LIBRARY_RESPONSE_CACHE_MTIME_NS
         self.original_taxonomy_cache = server.TAXONOMY_CACHE
         self.original_taxonomy_cache_mtime = server.TAXONOMY_CACHE_MTIME_NS
+        self.original_assets_dir = server.ASSETS_DIR
         server.LIBRARY_FILE = Path(self.temp_dir.name) / "library.json"
+        server.ASSETS_DIR = Path(self.temp_dir.name) / "assets"
+        server.ASSETS_DIR.mkdir()
         server.LIBRARY_CACHE = None
         server.LIBRARY_CACHE_MTIME_NS = 0
         server.LIBRARY_RESPONSE_CACHE = None
@@ -48,6 +53,7 @@ class ImageLibraryMaterialRecognitionTests(unittest.TestCase):
         server.LIBRARY_RESPONSE_CACHE_MTIME_NS = self.original_library_response_cache_mtime
         server.TAXONOMY_CACHE = self.original_taxonomy_cache
         server.TAXONOMY_CACHE_MTIME_NS = self.original_taxonomy_cache_mtime
+        server.ASSETS_DIR = self.original_assets_dir
         self.temp_dir.cleanup()
 
     def test_carpet_subcategory_wins_over_cross_category_bed_prediction(self):
@@ -360,6 +366,67 @@ class ImageLibraryMaterialRecognitionTests(unittest.TestCase):
             "filled_shape_asset": True,
             "source_shape_name": "Text Shadow Accent",
         }))
+
+    def test_transparent_black_shape_render_is_marked_non_material(self):
+        path = server.ASSETS_DIR / "text-render.png"
+        image = Image.new("RGBA", (320, 96), (0, 0, 0, 0))
+        image.putpixel((80, 42), (0, 0, 0, 110))
+        image.save(path)
+
+        self.assertTrue(is_non_material_text_asset({
+            "filled_shape_asset": True,
+            "filename": path.name,
+            "slide_area": 0.01,
+        }, image_path=path))
+
+    def test_opaque_colored_shape_render_is_not_marked_non_material(self):
+        path = server.ASSETS_DIR / "product-render.png"
+        image = Image.new("RGBA", (320, 96), (180, 120, 80, 255))
+        image.save(path)
+
+        self.assertFalse(is_non_material_text_asset({
+            "filled_shape_asset": True,
+            "filename": path.name,
+            "slide_area": 0.01,
+        }, image_path=path))
+
+    def test_migration_excludes_transparent_black_shape_and_keeps_deleted_state(self):
+        path = server.ASSETS_DIR / "existing-text-render.png"
+        image = Image.new("RGBA", (320, 96), (0, 0, 0, 0))
+        image.putpixel((100, 42), (0, 0, 0, 110))
+        image.save(path)
+        text_asset = {
+            "id": "existing-transparent-text",
+            "project_id": "project",
+            "filename": path.name,
+            "category": "待确认",
+            "object_type": "",
+            "classification_source": "stored-shape",
+            "filled_shape_asset": True,
+            "slide_area": 0.01,
+            "excluded": False,
+        }
+        manual_delete = dict(text_asset, id="manual-deleted-text", classification_source="manual-delete", excluded=True)
+        library = {
+            "projects": [{"id": "project", "slides": [], "recognition": {"status": "stored"}}],
+            "assets": [text_asset, manual_delete],
+            "composition": [],
+            "composition_template_project_id": "",
+            "classification_memory": [],
+            "asset_classification_memory": [],
+            "page_type_schema_version": server.PAGE_TYPE_SCHEMA_VERSION,
+            "taxonomy": server.default_taxonomy(),
+        }
+        server.LIBRARY_FILE.write_text(json.dumps(library, ensure_ascii=False), encoding="utf-8")
+
+        server.migrate_library()
+
+        migrated = {asset["id"]: asset for asset in json.loads(server.LIBRARY_FILE.read_text(encoding="utf-8"))["assets"]}
+        self.assertTrue(migrated[text_asset["id"]]["excluded"])
+        self.assertEqual(migrated[text_asset["id"]]["classification_source"], "content-rule")
+        self.assertTrue(migrated[manual_delete["id"]]["excluded"])
+        self.assertEqual(migrated[manual_delete["id"]]["classification_source"], "manual-delete")
+        self.assertTrue(path.exists())
 
     def test_real_product_picture_is_not_marked_non_material(self):
         self.assertFalse(is_non_material_text_asset({

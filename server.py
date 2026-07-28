@@ -179,7 +179,34 @@ TEXT_ASSET_OBJECT_TYPES = {"标题文字", "装饰文字", "版式装饰", "其�
 TEXT_ASSET_MARKERS = ("text", "font", "shadow", "glow", "文字", "字体", "阴影", "字影")
 
 
-def is_non_material_text_asset(asset: dict | None, result: dict | None = None) -> bool:
+def _is_transparent_black_text_render(asset: dict, image_path: Path | None = None) -> bool:
+    """Detect low-opacity black shape exports used for text/shadow overlays."""
+    if not asset.get("filled_shape_asset") or image_path is None or not image_path.exists():
+        return False
+    try:
+        slide_area = float(asset.get("slide_area", 1) or 1)
+    except (TypeError, ValueError):
+        return False
+    if slide_area > 0.06:
+        return False
+    try:
+        from PIL import Image, ImageStat
+
+        with Image.open(image_path) as source:
+            red, green, blue, alpha = source.convert("RGBA").getextrema()
+            if max(red[1], green[1], blue[1]) > 8 or not 0 < alpha[1] <= 180:
+                return False
+            opacity_ratio = ImageStat.Stat(source.convert("RGBA").getchannel("A")).mean[0] / alpha[1]
+    except (OSError, ValueError, ZeroDivisionError):
+        return False
+    return opacity_ratio <= 0.2
+
+
+def is_non_material_text_asset(
+    asset: dict | None,
+    result: dict | None = None,
+    image_path: Path | None = None,
+) -> bool:
     """Identify text/shadow renders that should never become reusable materials."""
     value = asset if isinstance(asset, dict) else {}
     candidate = result if isinstance(result, dict) else value.get("recognition_draft")
@@ -193,6 +220,8 @@ def is_non_material_text_asset(asset: dict | None, result: dict | None = None) -
     shape_name = str(value.get("source_shape_name") or "").strip().lower()
     if value.get("filled_shape_asset") and any(marker in shape_name for marker in TEXT_ASSET_MARKERS):
         return True
+    if _is_transparent_black_text_render(value, image_path=image_path):
+        return True
     return False
 
 
@@ -202,7 +231,11 @@ def apply_non_material_asset_policy(asset: dict, result: dict | None = None) -> 
     source = str(asset.get("classification_source") or "").strip()
     if source in {"manual", "manual-review", "manual-delete", "manual-page-delete"}:
         return False
-    if not is_non_material_text_asset(asset, result):
+    image_path = None
+    filename = str(asset.get("filename") or "").strip()
+    if filename:
+        image_path = ASSETS_DIR / Path(filename).name
+    if not is_non_material_text_asset(asset, result, image_path=image_path):
         return False
     asset.update({
         "category": TEXT_ASSET_CATEGORY,

@@ -19,3 +19,9 @@
 
 - 页面角色应覆盖完整命名、效果图页、封面/封底、无 YYY 的项目资料和待确认。
 - 文字阴影规则必须只命中特征明确的小面积文字图，不误伤家具、效果图或普通版式中的真实产品图。
+
+## 2026-07-29 透明文字渲染图
+
+- 现有截图素材是 `stored-shape` PNG，RGB 三通道全黑、透明度最高约 95-112，且 `slide_area` 很小；旧规则只看分类字段所以漏掉。
+- 新规则要求 `filled_shape_asset`、`slide_area <= 0.06`、RGB 最大值不超过 8、alpha 最大值不超过 180、平均透明度/最大透明度不超过 0.2；不满足则保留待确认。
+- 文字/阴影素材标记 `excluded=true`、`classification_source=content-rule` 并保留文件；`manual`、`manual-review`、`manual-delete`、`manual-page-delete` 不被覆盖。

@@ -13,3 +13,5 @@
 - `git diff --check` 通过；下一步提交当前 Task 30 变更并向 00 交付。
 - Task 30 提交：`0ba6edc feat: filter non-material page assets`；提交后工作区干净。
 - 追加启动迁移保护：已有文字/版式元素资产会标记为排除但保留文件引用；新增迁移回归后 Task 30 测试为 `21/21`。
+- 新增透明黑色文字渲染图检测：3 项 RED/GREEN 回归通过，完整 Task 30 测试 `24/24`，编译和 `git diff --check` 通过。
+- 人工删除保护覆盖迁移路径；正式 `workspace_data` 尚未在 Task 30 worktree 读取或写入。
