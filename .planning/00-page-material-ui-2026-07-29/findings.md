@@ -11,3 +11,6 @@
 - The default Python and Node commands are unavailable on PATH. Codex bundled runtimes were used for verification.
 - Task 20 completed a read-only browser smoke check: preview click and Enter opened the matching page/image viewer; no save API was called.
 - Current `workspace_data/library.json` SHA-256 differs from the older handoff snapshot, so it was treated as existing user state and left untouched.
+- After all three tasks were delivered, 00 backed up the formal library, restarted the service, and verified health/home 200 with a zero-byte error log.
+- The first restart attempt failed because the user's `uu` accelerator still owned port 8765; no unknown process was killed. After the user closed it, the restart succeeded.
+- Post-restart migration changed only 32 existing `page_types` fields across 787 assets; manual-source assets changed 0 and new `content-rule` changes were 0.
