@@ -93,6 +93,17 @@ function applyPageTypes(pageTypes) {
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
+function debounceAction(callback, delay = 120) {
+  let timer = null;
+  return (...args) => {
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      callback(...args);
+    }, delay);
+  };
+}
+
 function escapeHtml(value) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -2196,7 +2207,7 @@ function switchView(view) {
 $("#fileInput").addEventListener("change", (event) => selectFile(event.target.files[0]));
 $("#uploadButton").addEventListener("click", uploadFile);
 $("#refreshButton").addEventListener("click", () => loadLibrary());
-$("#assetSearch").addEventListener("input", renderAssets);
+$("#assetSearch").addEventListener("input", debounceAction(renderAssets));
 $("#categoryFilter").addEventListener("change", renderAssets);
 $("#pageTypeFilter").addEventListener("change", renderAssets);
 $("#styleFilter").addEventListener("change", () => { populateAssetFilters(); renderAssets(); });
