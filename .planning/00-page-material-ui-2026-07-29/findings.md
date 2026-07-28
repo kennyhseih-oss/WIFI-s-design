@@ -14,3 +14,5 @@
 - After all three tasks were delivered, 00 backed up the formal library, restarted the service, and verified health/home 200 with a zero-byte error log.
 - The first restart attempt failed because the user's `uu` accelerator still owned port 8765; no unknown process was killed. After the user closed it, the restart succeeded.
 - Post-restart migration changed only 32 existing `page_types` fields across 787 assets; manual-source assets changed 0 and new `content-rule` changes were 0.
+- Task 30 then added a conservative transparent-black text detector with a connected-component guard. Formal cleanup marked 44 assets as `content-rule/excluded`, preserved all 44 files, and changed 0 manual-source assets.
+- The gallery API keeps excluded records for page/source viewing, while `web/app.js` filters them out of the reusable gallery.
