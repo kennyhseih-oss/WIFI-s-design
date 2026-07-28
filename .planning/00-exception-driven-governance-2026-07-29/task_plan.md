@@ -5,6 +5,7 @@
 - [x] Remove user-facing workflow-mode choice.
 - [x] Define direct single-task delivery and one-hop wrong-task routing.
 - [x] Define multi-domain misroute escalation to 00 without source-task participation.
+- [x] Keep same-domain multi-step commands within the target task.
 - [x] Preserve conflict, formal-data, protected-path, failure and rollback gates.
 
 ## 目标

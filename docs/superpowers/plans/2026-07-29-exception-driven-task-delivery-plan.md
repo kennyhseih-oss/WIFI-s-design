@@ -5,6 +5,7 @@
 - [x] Remove the user-facing two-mode wording; the user may send a command to 00 or a child task.
 - [x] Keep single-task self-delivery as the default execution rule.
 - [x] Route multi-domain commands misassigned to a child to 00 once for decomposition; the source task exits.
+- [x] Treat multiple steps within one ownership domain as one autonomous task.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
