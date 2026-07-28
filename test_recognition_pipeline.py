@@ -1,6 +1,8 @@
 import copy
 import unittest
 
+import server
+
 from server import (
     approve_page_name_candidate,
     apply_controlled_page_naming,
@@ -21,6 +23,12 @@ from server import (
     update_taxonomy,
     validate_page_name,
 )
+
+
+def apply_import_page_naming(library, project):
+    if not hasattr(server, "apply_import_page_naming"):
+        raise AssertionError("apply_import_page_naming is not implemented")
+    return server.apply_import_page_naming(library, project)
 
 
 def controlled_candidate_fixture():
@@ -162,6 +170,112 @@ class RecognitionPipelineTests(unittest.TestCase):
 
         slide = project["slides"][0]
         self.assertEqual(result["memory"], 0)
+        self.assertEqual(slide["classification"]["label"], "待确认")
+        self.assertNotIn("classification_candidate", slide)
+
+    def test_import_reuses_only_existing_full_page_name(self):
+        library = {
+            "page_name_prefixes": [
+                {"id": "story", "name": "故事线", "allow_without_suffix": False},
+            ],
+            "projects": [{
+                "id": "source",
+                "slide_count": 1,
+                "slides": [{
+                    "number": 1,
+                    "text": "故事线 主题",
+                    "image_count": 2,
+                    "classification": {"key": "manual", "label": "故事线-主题", "source": "manual"},
+                }],
+            }],
+            "classification_memory": [{
+                "id": "source:1",
+                "project_id": "source",
+                "slide_number": 1,
+                "key": "manual",
+                "label": "故事线-主题",
+                "features": {
+                    "style": "现代",
+                    "text_tokens": ["故事线", "主题"],
+                    "image_count": 2,
+                    "layout_kinds": [],
+                },
+            }],
+            "assets": [],
+        }
+        project = {
+            "id": "new",
+            "slide_count": 1,
+            "style": "现代",
+            "slides": [{
+                "number": 1,
+                "text": "故事线 主题",
+                "image_count": 2,
+                "classification": {"key": "inspiration", "label": "模型新名称", "confidence": 0.99},
+            }],
+        }
+
+        result = apply_import_page_naming(library, project)
+
+        slide = project["slides"][0]
+        self.assertEqual(result, {"memory": 1, "pending": 0})
+        self.assertEqual(slide["classification"]["label"], "故事线-主题")
+        self.assertEqual(slide["classification"]["source"], "import-memory")
+        self.assertNotIn("classification_candidate", slide)
+
+    def test_import_keeps_new_suffix_pending_even_when_prefix_exists(self):
+        library = {
+            "page_name_prefixes": [
+                {"id": "story", "name": "故事线", "allow_without_suffix": False},
+            ],
+            "projects": [],
+            "classification_memory": [],
+            "assets": [],
+        }
+        project = {
+            "id": "new",
+            "slide_count": 1,
+            "style": "现代",
+            "slides": [{
+                "number": 1,
+                "text": "故事线 全新空间",
+                "image_count": 2,
+                "classification": {"key": "story", "label": "故事线-全新空间", "confidence": 0.99},
+            }],
+        }
+
+        result = apply_import_page_naming(library, project)
+
+        slide = project["slides"][0]
+        self.assertEqual(result, {"memory": 0, "pending": 1})
+        self.assertEqual(slide["classification"]["label"], "待确认")
+        self.assertEqual(slide["classification"].get("source"), "import-controlled")
+        self.assertEqual(slide["classification_reason"], "未匹配现有分页名称")
+        self.assertNotIn("classification_candidate", slide)
+
+    def test_import_does_not_turn_model_candidate_into_a_new_page_name(self):
+        library = {
+            "page_name_prefixes": normalize_page_name_prefixes({}),
+            "projects": [],
+            "classification_memory": [],
+            "assets": [],
+        }
+        project = {
+            "id": "new",
+            "slide_count": 1,
+            "style": "现代",
+            "slides": [{
+                "number": 1,
+                "text": "客厅\n饰品分析",
+                "image_count": 6,
+                "classification": {"key": "accessory", "label": "饰品分析页", "confidence": 0.86},
+            }],
+        }
+
+        result = apply_import_page_naming(library, project)
+
+        slide = project["slides"][0]
+        self.assertEqual(result, {"memory": 0, "pending": 1})
         self.assertEqual(slide["classification"]["label"], "待确认")
         self.assertNotIn("classification_candidate", slide)
 
