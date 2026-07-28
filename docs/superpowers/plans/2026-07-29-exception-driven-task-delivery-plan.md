@@ -97,14 +97,14 @@ Stage only the two governance documents, design, plan, handoff and scoped planni
 **Files:**
 - No additional tracked files
 
-- [ ] **Step 1: Sync task worktrees safely**
+- [x] **Step 1: Sync task worktrees safely**
 
 Fast-forward Task 10–90 to the new governance commit; protect and restore any pre-existing scoped planning changes before synchronization.
 
-- [ ] **Step 2: Notify each child task**
+- [x] **Step 2: Notify each child task**
 
 Send one governance message that states its ownership, source-task exit behavior, self-delivery gates, direct user reporting and 00 escalation conditions. The notification itself must not start development.
 
-- [ ] **Step 3: Verify activation**
+- [x] **Step 3: Verify activation**
 
 Confirm all nine task branches contain the governance commit, expected pre-existing changes are preserved, and no task began unrelated work.
