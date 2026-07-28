@@ -1222,15 +1222,18 @@ function compositionSlotCandidates(page, slot, style = "all") {
   const requiredCategory = String(slot.required_category || "").trim();
   const requiredType = String(slot.required_object_type || "").trim();
   const requiredSubcategory = String(slot.required_subcategory || "").trim();
-  const base = compositionIndexedAssets(page.type).filter((asset) => {
+  return compositionIndexedAssets(page.type).filter((asset) => {
     if (style !== "all" && String(asset.style || "未指定风格") !== style) return false;
     if (requiredCategory && String(asset.category || "") !== requiredCategory) return false;
     if (requiredType && !["待确认", "其他", "无"].includes(requiredType) && String(asset.object_type || "") !== requiredType) return false;
     if (requiredSubcategory && !["待确认", "其他", "无"].includes(requiredSubcategory) && String(asset.subcategory || "") !== requiredSubcategory) return false;
     return true;
-  });
-  if (base.length) return base.slice(0, 60);
-  return compositionIndexedAssets(page.type).filter((asset) => !requiredCategory || String(asset.category || "") === requiredCategory).slice(0, 60);
+  }).slice(0, 60);
+}
+
+function compositionPreviewAspectRatio(page) {
+  const ratio = Number(page?.perspective?.canvas_aspect_ratio || 0);
+  return Number.isFinite(ratio) && ratio >= 0.5 && ratio <= 3 ? ratio : 16 / 9;
 }
 
 function compositionPreviewMarkup(page) {
@@ -1247,7 +1250,7 @@ function compositionPreviewMarkup(page) {
     const locked = (page.locked_slots || []).includes(key);
     return `<button class="composition-slot-button ${locked ? "is-locked" : ""}" type="button" data-composition-slot="${escapeHtml(key)}" style="left:${left}%;top:${top}%;width:${width}%;height:${height}%" title="点击替换 ${escapeHtml(slot.required_object_type || slot.required_category || `图片 ${index + 1}`)}"><span>${escapeHtml(asset?.object_type || asset?.category || slot.required_object_type || "图片")}</span>${locked ? "<b>锁定</b>" : ""}</button>`;
   }).join("");
-  return `<div class="composition-preview-wrap"><div class="composition-preview-image">${image}<div class="composition-slot-overlay">${overlays}</div></div><div class="composition-preview-hint">点击画布中的单品即可替换，已锁定的单品不会被重新搭配覆盖。</div></div>`;
+  return `<div class="composition-preview-wrap"><div class="composition-preview-image" style="--composition-preview-aspect:${compositionPreviewAspectRatio(page)}">${image}<div class="composition-slot-overlay">${overlays}</div></div><div class="composition-preview-hint">点击画布中的单品即可替换，已锁定的单品不会被重新搭配覆盖。</div></div>`;
 }
 
 function compositionReplacementMarkup(page) {
@@ -1262,8 +1265,38 @@ function compositionReplacementMarkup(page) {
   return `<aside class="composition-replacement-panel"><div class="composition-replacement-head"><div><span class="section-kicker">替换当前单品</span><strong>${escapeHtml(slot.required_object_type || slot.required_category || "图片")}</strong></div><button class="ghost-button composition-close-replacement" type="button">关闭</button></div><div class="composition-replacement-filters"><label class="filter-control"><span>风格索引</span><select class="small-select composition-replacement-style"><option value="all">全部风格</option>${styles.map((style) => `<option value="${escapeHtml(style)}" ${style === selectedStyle ? "selected" : ""}>${escapeHtml(style)}</option>`).join("")}</select></label><span>${candidates.length} 个可替换素材</span></div><div class="composition-replacement-grid">${candidates.length ? candidates.map((asset) => `<button class="composition-replacement-asset ${String(current?.id) === String(asset.id) ? "is-current" : ""}" type="button" data-composition-replacement="${escapeHtml(asset.id)}"><img src="${escapeHtml(asset.url)}" alt="" loading="lazy"><span>${escapeHtml(asset.object_type || asset.subcategory || asset.category || "待确认")}</span><small>${escapeHtml(asset.style || "未指定风格")}</small></button>`).join("") : `<div class="composition-empty">当前页面没有同类可替换素材。</div>`}</div></aside>`;
 }
 
+function compositionPreviewIsReady(templateProjectId, pages, previewBusy = false, previewError = "") {
+  return Boolean(templateProjectId)
+    && previewBusy !== true
+    && !String(previewError || "").trim()
+    && Array.isArray(pages)
+    && pages.length > 0
+    && pages.every((page) => Number(page.slide_number) > 0
+      && Boolean(String(page.preview_url || "").trim())
+      && ((Array.isArray(page.sources) && page.sources.length > 0) || Object.keys(page.slot_assignments || {}).length > 0));
+}
+
 function compositionCanExport(templateProjectId, pages, confirmed = false) {
-  return Boolean(templateProjectId) && confirmed === true && Array.isArray(pages) && pages.length > 0 && pages.every((page) => Number(page.slide_number) > 0 && ((Array.isArray(page.sources) && page.sources.length > 0) || Object.keys(page.slot_assignments || {}).length > 0));
+  return confirmed === true && compositionPreviewIsReady(templateProjectId, pages);
+}
+
+function confirmCompositionPreview() {
+  const ready = compositionPreviewIsReady(
+    state.compositionTemplateProjectId,
+    state.compositionPages,
+    state.compositionPreviewBusy,
+    state.compositionPreviewError,
+  );
+  state.compositionConfirmed = ready;
+  renderComposition();
+  return ready;
+}
+
+function removeCompositionPage(pageId) {
+  state.compositionPages = state.compositionPages.filter((item) => item.id !== pageId);
+  state.compositionConfirmed = false;
+  renderComposition();
+  persistComposition();
 }
 
 function changeCompositionTemplate(event) {
@@ -1287,6 +1320,7 @@ function renderComposition() {
   if (!target || !templateSelect || !addButton || !exportButton) return;
   const templates = learnedTemplateProjects();
   if (!templates.some((project) => project.id === state.compositionTemplateProjectId)) state.compositionTemplateProjectId = "";
+  const previewCanBeConfirmed = compositionPreviewIsReady(state.compositionTemplateProjectId, state.compositionPages, state.compositionPreviewBusy, state.compositionPreviewError);
   templateSelect.innerHTML = compositionTemplateOptions();
   templateSelect.value = state.compositionTemplateProjectId;
   templateSelect.onchange = changeCompositionTemplate;
@@ -1300,20 +1334,17 @@ function renderComposition() {
     target.innerHTML = `<div class="empty-state compact"><div class="empty-icon">＋</div><h4>方案制作还是空的</h4><p>点击右上角“新增方案页”，再为这一页选择模板页面。</p></div>`;
     return;
   }
-  target.innerHTML = `<div class="composition-confirm-bar ${state.compositionConfirmed ? "is-confirmed" : ""}"><span>${state.compositionPreviewBusy ? "正在更新预览…" : state.compositionPreviewError ? escapeHtml(state.compositionPreviewError) : state.compositionConfirmed ? "预览已确认，可以导出" : "预览已更新，确认后才能导出"}</span><span>${state.compositionPages.length} 页</span></div>${state.compositionPages.map((page, index) => `<article class="composition-card" data-composition-page="${page.id}">
+  target.innerHTML = `<div class="composition-confirm-bar ${state.compositionConfirmed ? "is-confirmed" : ""}"><span>${state.compositionPreviewBusy ? "正在更新预览…" : state.compositionPreviewError ? escapeHtml(state.compositionPreviewError) : state.compositionConfirmed ? "预览已确认，可以导出" : "预览已更新，确认后才能导出"}</span><div class="composition-confirm-actions"><span>${state.compositionPages.length} 页</span><button id="confirmCompositionPreview" class="ghost-button compact-button" type="button" ${state.compositionConfirmed || !previewCanBeConfirmed ? "disabled" : ""}>${state.compositionConfirmed ? "预览已确认" : "确认当前预览"}</button></div></div>${state.compositionPages.map((page, index) => `<article class="composition-card" data-composition-page="${page.id}">
     <div class="composition-card-head"><span class="composition-index">${index + 1}</span><select class="small-select composition-type" data-composition-field="type">${compositionPageTypeOptions(page.type)}</select><div class="composition-card-actions"><button class="ghost-button composition-reroll" type="button" ${page.slide_number ? "" : "disabled"}>重新搭配本页</button><button class="ghost-button composition-remove" type="button">删除此页</button></div></div>
     <div class="composition-fields composition-template-page-field"><label class="filter-control"><span>调用模板页面</span><select class="small-select composition-slide" data-composition-field="slide_number">${compositionSourceOptions(page)}</select></label><div class="composition-template-summary"><span>整套方案模板</span><strong>${escapeHtml(learnedTemplateProjects().find((project) => project.id === state.compositionTemplateProjectId)?.name || "未选择")}</strong></div></div>
     <div class="composition-editor"><div>${compositionPreviewMarkup(page)}</div><div class="composition-slot-list">${compositionTemplateSlots(page).map((slot, slotIndex) => { const key = compositionSlotKey(slot); const asset = compositionSlotAsset(page, slot); const locked = (page.locked_slots || []).includes(key); return `<div class="composition-slot-row"><button class="composition-slot-select ${state.compositionReplacement?.pageId === page.id && state.compositionReplacement?.slotKey === key ? "is-active" : ""}" type="button" data-composition-slot="${escapeHtml(key)}"><span>${slotIndex + 1}. ${escapeHtml(slot.required_object_type || slot.required_category || "图片")}</span><small>${escapeHtml(asset?.object_type || asset?.category || "待确认")}</small></button><button class="composition-slot-lock ${locked ? "is-locked" : ""}" type="button" data-composition-lock="${escapeHtml(key)}">${locked ? "解锁" : "锁定"}</button></div>`; }).join("") || `<div class="composition-empty">选择模板页后显示图片槽位。</div>`}</div></div>
     ${compositionReplacementMarkup(page)}
   </article>`).join("")}`;
+  $("#confirmCompositionPreview")?.addEventListener("click", confirmCompositionPreview);
   $$(".composition-card").forEach((card) => {
     const page = state.compositionPages.find((item) => item.id === card.dataset.compositionPage);
     if (!page) return;
-    card.querySelector(".composition-remove").addEventListener("click", () => {
-      state.compositionPages = state.compositionPages.filter((item) => item.id !== page.id);
-      renderComposition();
-      persistComposition();
-    });
+    card.querySelector(".composition-remove").addEventListener("click", () => removeCompositionPage(page.id));
     card.querySelector(".composition-type").addEventListener("change", (event) => { page.type = event.target.value; page.label = PAGE_TYPES.find(([key]) => key === page.type)?.[1] || "其他/待确认"; page.sources = []; page.slot_assignments = {}; page.locked_slots = []; page.preview_url = ""; requestCompositionPreview(); });
     card.querySelector(".composition-slide").addEventListener("change", (event) => { page.slide_number = Number(event.target.value) || 0; page.sources = []; page.slot_assignments = {}; page.locked_slots = []; page.preview_url = ""; requestCompositionPreview(); });
     $$("[data-composition-slot]", card).forEach((button) => button.addEventListener("click", () => { state.compositionReplacement = { pageId: page.id, slotKey: button.dataset.compositionSlot, style: "all" }; renderComposition(); }));
