@@ -101,8 +101,10 @@ assert.match(sandbox.results.editorHtml, /page-name-create-row/);
 assert.match(sandbox.results.editorHtml, /value="story" selected/);
 assert.match(sandbox.results.editorHtml, /value="空间定位"/);
 assert.match(sandbox.results.editorHtml, /效果图页/);
-assert.match(sandbox.results.editorHtml, /页面类型（XXX）/);
-assert.match(sandbox.results.editorHtml, /细节类型（YYY）/);
+assert.match(sandbox.results.editorHtml, /选择页面类型/);
+assert.match(sandbox.results.editorHtml, /选择已有细节类型/);
+assert.match(sandbox.results.editorHtml, /新建或编辑细节类型/);
+assert.doesNotMatch(sandbox.results.editorHtml, /XXX|YYY/);
 assert.match(sandbox.results.editorHtml, /保存分类/);
 assert.doesNotMatch(sandbox.results.editorHtml, /\shidden(?:[\s>])/);
 assert.match(sandbox.results.fixedEditorHtml, /page-name-suffix-select[^>]*hidden/);
@@ -124,13 +126,15 @@ assert.deepStrictEqual(plain(sandbox.results.toggleResult), {
   closedExpanded: 'false',
   focusCount: 1,
 });
-assert.match(sandbox.results.managerHtml, /页面类型（XXX）/);
+assert.match(sandbox.results.managerHtml, /管理页面类型/);
 assert.match(sandbox.results.managerHtml, /新增页面类型/);
 assert.match(sandbox.results.managerHtml, /保存修改/);
 assert.match(sandbox.results.managerHtml, /同步更新已有页面/);
 assert.doesNotMatch(sandbox.results.managerHtml, /管理 XXX|新增 XXX|已有的 XXX/);
+assert.doesNotMatch(sandbox.results.managerHtml, /XXX|YYY/);
 assert.doesNotMatch(sandbox.results.managerHtml, />删除</);
 assert.doesNotMatch(sandbox.results.editorHtml, /选择 XXX|已有 YYY|新建或编辑 YYY/);
+assert.doesNotMatch(source, /XXX|YYY/);
 assert.match(patchSlidePageNameSource, /await loadLibrary\(false\);[\s\S]*openProject\(projectId\)/);
 assert.doesNotMatch(patchSlidePageNameSource, /openProject\(projectId\);[\s\S]*loadLibrary\(false\)/);
 

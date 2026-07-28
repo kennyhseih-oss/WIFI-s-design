@@ -139,9 +139,9 @@ function splitPageName(label, prefixes = pageNamePrefixes()) {
 
 function buildPageNamePayload(prefixId, suffix, prefixes = pageNamePrefixes()) {
   const prefix = prefixes.find((item) => String(item.id) === String(prefixId));
-  if (!prefix) throw new Error("没有找到页面类型（XXX），请先新建页面类型");
+  if (!prefix) throw new Error("没有找到页面类型，请先新建页面类型");
   const normalizedSuffix = String(suffix || "").trim();
-  if (!prefix.allow_without_suffix && !normalizedSuffix) throw new Error("请填写细节类型（YYY）");
+  if (!prefix.allow_without_suffix && !normalizedSuffix) throw new Error("请填写细节类型");
   return { prefix_id: String(prefix.id), suffix: prefix.allow_without_suffix ? "" : normalizedSuffix };
 }
 
@@ -162,7 +162,7 @@ function pageNameSuffixOptionsHtml(prefixId, selectedSuffix = "", prefixes = pag
   const options = pageNameSuffixes(prefixId, prefixes, memory)
     .map((suffix) => `<option value="${escapeHtml(suffix)}" ${suffix === selected ? "selected" : ""}>${escapeHtml(suffix)}</option>`)
     .join("");
-  return `<option value="">选择已有细节类型（YYY）</option>${options}`;
+  return `<option value="">选择已有细节类型</option>${options}`;
 }
 
 function pageNameStatus(slide) {
@@ -175,12 +175,12 @@ function pageNameEditorHtml(slide, prefixes = pageNamePrefixes(), memory = pageC
   const hasFormalName = formalLabel && !["待确认", "其他/待确认"].includes(formalLabel);
   const selectedLabel = hasFormalName ? formalLabel : slide?.classification_candidate?.label || formalLabel;
   const parts = splitPageName(selectedLabel, prefixes);
-  const options = `<option value="" ${parts.prefixId ? "" : "selected"}>选择页面类型（XXX）</option>${prefixes.map((item) => `<option value="${escapeHtml(item.id)}" ${String(item.id) === parts.prefixId ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}`;
+  const options = `<option value="" ${parts.prefixId ? "" : "selected"}>选择页面类型</option>${prefixes.map((item) => `<option value="${escapeHtml(item.id)}" ${String(item.id) === parts.prefixId ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}`;
   const selectedPrefix = prefixes.find((item) => String(item.id) === parts.prefixId);
   const suffixHidden = Boolean(selectedPrefix?.allow_without_suffix);
   const suffixOptions = pageNameSuffixOptionsHtml(parts.prefixId, parts.suffix, prefixes, memory);
   const editorId = `page-name-editor-${String(projectId || "project").replace(/[^a-zA-Z0-9_-]/g, "-")}-${Number(slideNumber) || 0}`;
-  return `<div id="${escapeHtml(editorId)}" class="page-name-editor ${suffixHidden ? "is-fixed" : ""}" data-page-name-editor data-project="${escapeHtml(projectId)}" data-slide="${Number(slideNumber) || 0}" ${initiallyHidden ? "hidden" : ""}><select class="page-name-prefix-select" aria-label="页面类型（XXX）">${options}</select><select class="page-name-suffix-select" aria-label="已有细节类型（YYY）" ${suffixHidden ? "hidden disabled" : ""}>${suffixOptions}</select><div class="page-name-create-row"><input class="page-name-suffix-input" name="page-name-suffix" type="text" value="${escapeHtml(parts.suffix)}" placeholder="新建或编辑细节类型（YYY）…" aria-label="新建或编辑细节类型（YYY）" autocomplete="off" ${suffixHidden ? "hidden disabled" : ""}><button class="save-page-name" type="button">保存分类</button></div></div>`;
+  return `<div id="${escapeHtml(editorId)}" class="page-name-editor ${suffixHidden ? "is-fixed" : ""}" data-page-name-editor data-project="${escapeHtml(projectId)}" data-slide="${Number(slideNumber) || 0}" ${initiallyHidden ? "hidden" : ""}><select class="page-name-prefix-select" aria-label="页面类型">${options}</select><select class="page-name-suffix-select" aria-label="已有细节类型" ${suffixHidden ? "hidden disabled" : ""}>${suffixOptions}</select><div class="page-name-create-row"><input class="page-name-suffix-input" name="page-name-suffix" type="text" value="${escapeHtml(parts.suffix)}" placeholder="新建或编辑细节类型…" aria-label="新建或编辑细节类型" autocomplete="off" ${suffixHidden ? "hidden disabled" : ""}><button class="save-page-name" type="button">保存分类</button></div></div>`;
 }
 
 function pageNameControlsHtml(project, slide, prefixes = pageNamePrefixes(), memory = pageClassificationMemory()) {
@@ -203,8 +203,8 @@ function togglePageNameEditor(button) {
 }
 
 function pagePrefixManagerHtml(prefixes = pageNamePrefixes()) {
-  const rows = prefixes.map((item) => `<div class="page-prefix-row"><input class="page-prefix-name-input" data-prefix="${escapeHtml(item.id)}" type="text" value="${escapeHtml(item.name)}" aria-label="修改页面类型（XXX）：${escapeHtml(item.name)}"><span>${item.allow_without_suffix ? "固定名称" : "XXX-YYY"}</span><button class="save-page-prefix-rename" data-prefix="${escapeHtml(item.id)}" type="button">保存修改</button></div>`).join("");
-  return `<div id="pagePrefixModal" class="taxonomy-modal page-prefix-modal" role="dialog" aria-modal="true" aria-labelledby="pagePrefixTitle" tabindex="-1"><div class="taxonomy-dialog page-prefix-dialog"><div class="taxonomy-dialog-head"><div><span class="section-kicker">分页命名</span><h3 id="pagePrefixTitle">管理页面类型（XXX）</h3></div><button id="pagePrefixClose" class="ghost-button icon-button" type="button" aria-label="关闭">×</button></div><p class="taxonomy-note">系统只能使用这里已有的页面类型（XXX）。新增页面类型由你决定；修改名称会同步更新已有页面、系统预填和长期记忆。</p><div class="taxonomy-add-row"><input id="newPageNamePrefix" class="small-input" type="text" placeholder="新增页面类型（XXX）…"><button id="addPageNamePrefix" class="ghost-button" type="button">新增页面类型</button></div><div class="page-prefix-list">${rows}</div><p class="page-prefix-sync-note">保存修改后会同步更新已有页面，本期不提供删除页面类型。</p></div></div>`;
+  const rows = prefixes.map((item) => `<div class="page-prefix-row"><input class="page-prefix-name-input" data-prefix="${escapeHtml(item.id)}" type="text" value="${escapeHtml(item.name)}" aria-label="修改页面类型：${escapeHtml(item.name)}"><span>${item.allow_without_suffix ? "固定名称" : "组合名称"}</span><button class="save-page-prefix-rename" data-prefix="${escapeHtml(item.id)}" type="button">保存修改</button></div>`).join("");
+  return `<div id="pagePrefixModal" class="taxonomy-modal page-prefix-modal" role="dialog" aria-modal="true" aria-labelledby="pagePrefixTitle" tabindex="-1"><div class="taxonomy-dialog page-prefix-dialog"><div class="taxonomy-dialog-head"><div><span class="section-kicker">分页命名</span><h3 id="pagePrefixTitle">管理页面类型</h3></div><button id="pagePrefixClose" class="ghost-button icon-button" type="button" aria-label="关闭">×</button></div><p class="taxonomy-note">系统只能使用这里已有的页面类型。新增页面类型由你决定；修改名称会同步更新已有页面、系统预填和长期记忆。</p><div class="taxonomy-add-row"><input id="newPageNamePrefix" class="small-input" type="text" placeholder="新增页面类型…"><button id="addPageNamePrefix" class="ghost-button" type="button">新增页面类型</button></div><div class="page-prefix-list">${rows}</div><p class="page-prefix-sync-note">保存修改后会同步更新已有页面，本期不提供删除页面类型。</p></div></div>`;
 }
 
 function formatDate(value) {
@@ -608,7 +608,7 @@ function openProject(projectId) {
   $("#projectList").innerHTML = `<div class="project-storage-page"><div class="detail-toolbar"><button id="backToProjects" class="ghost-button" type="button">← 返回方案储存</button><span>${escapeHtml(project.style || "未指定风格")} · ${project.slide_count || 0} 个页面 · ${project.asset_count || 0} 张可用图片</span></div>
     ${storageModeSectionHtml(project)}
     ${recognitionSection}
-    <div class="stored-pages-heading"><div><span class="section-kicker">已储存页面</span><h3>原方案页面</h3></div><div class="stored-pages-heading-actions">${deletedSlideCount ? `<span class="deleted-page-summary">已删除 ${deletedSlideCount} 页，可在原位置恢复</span>` : ""}<button id="managePagePrefixes" class="ghost-button" type="button">管理页面类型（XXX）</button></div></div>
+    <div class="stored-pages-heading"><div><span class="section-kicker">已储存页面</span><h3>原方案页面</h3></div><div class="stored-pages-heading-actions">${deletedSlideCount ? `<span class="deleted-page-summary">已删除 ${deletedSlideCount} 页，可在原位置恢复</span>` : ""}<button id="managePagePrefixes" class="ghost-button" type="button">管理页面类型</button></div></div>
     <div class="slide-list">${displaySlides.map((slide) => `<article class="slide-card ${slide.deleted ? "is-deleted" : ""}" data-slide-card="${slide.number}" tabindex="-1">
       <div class="slide-preview">${slide.preview_url ? `<img src="${slide.preview_url}" alt="第 ${slide.number} 页预览">` : `<span>第 ${slide.number} 页</span>`}${slide.deleted ? `<span class="deleted-page-badge">已删除</span>` : ""}</div>
       <div class="slide-info"><div class="slide-number">第 ${slide.number} 页</div>${slide.deleted ? `<div class="classification-pill">${escapeHtml(slide.classification?.label || "待确认")} <span>${pageNameStatus(slide)}</span></div><div class="slide-deleted-note">页面仍保留原页码；恢复页面不会恢复已排除图片。</div>` : pageNameControlsHtml(project, slide)}<p>${escapeHtml(slide.text || "未提取到文字")}</p><div class="slide-meta">图片 ${slide.image_count || 0} 张</div><div class="slide-actions">${slide.deleted ? `<button class="restore-slide-page" data-project="${project.id}" data-slide="${slide.number}" type="button">恢复页面</button>` : `<button class="slide-edit" data-project="${project.id}" data-slide="${slide.number}" type="button">查看页面与图片</button><button class="slide-recognize" data-project="${project.id}" data-slide="${slide.number}" type="button">补识别本页</button><button class="delete-slide-page" data-project="${project.id}" data-slide="${slide.number}" type="button">删除页面</button>`}</div></div>
@@ -698,7 +698,7 @@ function updatePageNameEditorFields(editor, clearSuffix = false) {
   suffixInput.hidden = fixed;
   suffixInput.disabled = fixed || !prefix;
   if (fixed) {
-    suffixSelect.innerHTML = `<option value="">固定名称无需细节类型（YYY）</option>`;
+    suffixSelect.innerHTML = `<option value="">固定名称无需细节类型</option>`;
     suffixInput.value = "";
     return;
   }
@@ -777,7 +777,7 @@ function openPagePrefixManager() {
 async function mutatePageNamePrefix(method, url, name, button, successMessage) {
   const normalizedName = String(name || "").trim();
   if (!normalizedName) {
-    setStatus("请填写页面类型（XXX）名称", "error");
+    setStatus("请填写页面类型名称", "error");
     return;
   }
   button.disabled = true;
@@ -809,7 +809,7 @@ async function renamePageNamePrefix(button) {
   const input = button.parentElement.querySelector(".page-prefix-name-input");
   const name = String(input.value || "").trim();
   if (name === input.defaultValue) return;
-  if (!window.confirm(`修改页面类型（XXX）后会同步更新已有页面、系统预填和长期记忆，确认改为“${name}”吗？`)) return;
+  if (!window.confirm(`修改页面类型后会同步更新已有页面、系统预填和长期记忆，确认改为“${name}”吗？`)) return;
   await mutatePageNamePrefix("PATCH", `/api/page-name-prefixes/${encodeURIComponent(button.dataset.prefix)}`, name, button, `页面类型已同步改为“${name}”`);
 }
 
