@@ -238,3 +238,29 @@
 - 本 worktree 当前存在被忽略的 `workspace_data` 路径；尚未写入或读取其业务内容，下一步只读核对是否为空测试目录。
 - 只读核对结果：本 worktree `workspace_data` 为 0 文件、0 字节、无 `library.json`，仅含 assets/composition_thumbs/exports/originals/previews 5 个空目录；属于测试导入产生的本地空壳，不是 G 盘正式数据。
 - 已验证目标绝对路径位于当前 worktree 且文件数仍为 0，随后删除空壳；最终 `Test-Path` 为 false。未访问或修改 G 盘正式数据。
+
+## UI 状态与响应式结果
+
+- 未就绪：无模板、无页面、无素材/assignment、缺 preview URL、预览 busy 或 error 时，“确认当前预览”保持 disabled。
+- 已就绪未确认：确认按钮可达；点击后 `compositionConfirmed=true`，状态条显示可导出，页头导出按钮启用。
+- 已确认：确认按钮显示“预览已确认”并 disabled；删除页面或任何触发新预览的变更会清除确认。
+- 桌面：确认信息、页数与紧凑确认按钮同一状态条排列；动态 aspect-ratio 与返回预览一致。
+- 窄屏/移动：状态条允许 flex-wrap，确认动作保持右侧动作组并可换行；既有 650px 方案编辑器单列规则保持不变。
+- 图片使用 contain；即使返回图片比例有细小偏差，也不会被 cover 裁切。槽位覆盖层继续相对同一动态比例容器定位。
+
+## 残余边界
+
+- 本轮没有启动浏览器或本地服务，避免 composition 视图自动生成预览文件或触发正式数据路径；视觉风险由动态比例/CSS 契约和现有响应式规则约束。
+- 最终 PPT 导出服务端仍只校验 `{confirmed: true}`，没有绑定预览摘要；该问题属于 60/00，Task 50 未越界修改。
+
+## 外部 Git 状态变化
+
+- 首次最终 diff 审计时 HEAD 仍为 `f39f6e0`，业务 diff 是 3 个白名单文件。
+- 随后 HEAD 被外部推进为 `0bb0f7b feat: enforce composition slot confirmation`；该提交已经包含 Task 50 的业务实现、CSS 和 Node 测试。
+- 本任务未执行 `git add`、`git commit`、merge、push 或 rebase，也不会回退共享工作树中的外部提交。
+- 当前本地 diff 因此只剩提交后继续更新的 `.planning/50-composition/` 三文件；00 需要确认该提交来源与保留策略。
+- 提交完整 ID 为 `0bb0f7bf9aec618842221ca3c328dd63e5ef3619`，作者/提交者均为 `Mur Design 00 <mur-design-00@local>`，时间 2026-07-28 08:56:31 +08:00。
+- 提交文件严格为三份 Task 50 planning、`test_composition_export_ui.js`、`web/app.css`、`web/app.js`；没有禁改路径。
+- 当前工作文件用 UTF-8 读取，中文文案正常；`git show | rg` 中的问号只是 PowerShell 原生管道编码显示问题，不是文件损坏。
+- 并行外部验证再次创建了本 worktree 的空 `workspace_data`：0 文件、无 `library.json`、同样 5 个空目录；需再次安全清理。
+- 已再次确认绝对路径位于当前 worktree、0 文件、无 `library.json` 后清理；清理后 `Test-Path=false`。
