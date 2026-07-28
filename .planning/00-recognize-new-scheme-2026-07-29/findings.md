@@ -1,5 +1,13 @@
 # Findings
 
+## Final verification (2026-07-29)
+
+- `/api/health` returned 200 and `/api/library` returned the A332 project; the initial browser `0` counters were a short loading state, not missing data.
+- DOM smoke evidence confirms the integrated button is present in the running service and is not duplicated or disabled.
+- This check only navigated and inspected the UI. It did not trigger page recognition, classification memory writes, image recognition, or formal data changes.
+- The failed Python command is an environment-launch issue, not an assertion result; use an alternate interpreter launcher and report any remaining limitation explicitly.
+- The project shell lacks `pytest` and `node` on PATH, but the bundled runtimes provide the required executables; no dependency installation was needed.
+
 - Task 20 已按新治理协议将跨任务需求交回 00，未开始识别或修改。
 - 当前需要先确认新方案是否已经导入，避免重复导入或误识别旧项目。
 - 用户已通过截图纠正目标：`A332-CCD意式青色轻奢别墅大平层样板房软装方案模板素材_1_.pptx`。
@@ -16,3 +24,5 @@
 - Task 20 只读结论：`apply_controlled_page_naming()` 和 `apply_page_classification_memory()` 会修改传入对象；当前没有对已导入项目重新识别的 dry-run API，网页“补识别本页/整套识别”属于图片素材识别，不是页面类型识别。
 - A332 页面类型识别已在导入时完成：67 页中 10 页已有类型，57 页为“待确认”；未创建新页面类型，未写入分类记忆，未执行图片识别。
 - 最终只读验证：正式 `library.json` SHA-256 仍为 `93B2E1F4C3C1AFF8A24CF52A2BA6329D4C5FB388470E0B2A4DCC76093847863E`，健康接口 200。
+- 重启前发现当前哈希 `9DBEE02642E5EA8DB893BF52175063239F35F7EF725E59A2F9DFEFF02D7192DC`；与 I 盘 `93B2…` 快照结构化比对确认：项目 2→2、素材 787→787，A332 由 pending 变 assets、保存 511 张图片，页面分类字段 0 处变化。
+- Task 20 已合入 `main`，合并提交为 `0d62d55`；目标相关测试 32/32、Node 页面命名、Python 编译和 JS 语法均通过。

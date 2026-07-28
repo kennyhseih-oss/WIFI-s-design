@@ -1,5 +1,15 @@
 # Progress
 
+## Final verification (2026-07-29)
+
+- Browser opened `http://127.0.0.1:8765/` in a fresh tab. Initial counters were `0` while data loaded; after a bounded wait the page showed 2 projects and the A332 project card.
+- Opened A332 by its unique visible button. The detail DOM showed the `原方案页面` heading followed by one `识别页面类型` button.
+- Targeted check returned `recognizeCount=1`, `recognizeVisible=true`, `recognizeEnabled=true`.
+- The recognition button was not clicked. Browser tab cleanup completed with no kept tabs.
+- One parallel Python verification attempt failed during interpreter startup (`init_fs_encoding`, null-byte source error) before any test ran; no project or data mutation was observed.
+- Re-ran with the bundled runtimes: `test_recognition_pipeline.py` 32/32 OK, `test_page_naming_ui.js` passed, `node --check web/app.js` passed, and `server.py` compiled.
+- Health check returned 200; `workspace_data/library.json` SHA-256 remained `9DBEE02642E5EA8DB893BF52175063239F35F7EF725E59A2F9DFEFF02D7192DC`; service PID 22424 remained active.
+
 ## 2026-07-29
 
 - 已接收 Task 20 路由：`route-20-00-20260729-002`。
@@ -15,3 +25,9 @@
 - 20 已完成只读路径确认并收尾：现有系统没有已导入项目的页面识别 dry-run；未匹配页面必须保持待确认。
 - A332 当前可交付给用户检查：已有 10 页分类，57 页待确认；没有触碰图片储存或正式分类记忆。
 - Task 20 已提交 `651d1b3` 请求主线集成；首次差异命令哈希拼写错误，未产生代码或数据变化。
+- 重启前发现正式资料库哈希为 `9DBEE02642E5EA8DB893BF52175063239F35F7EF725E59A2F9DFEFF02D7192DC`，与历史 `93B2…` 不同；服务仍运行，尚未停止或写入。
+- 已完成哈希差异调查，确认是用户对 A332 储存用途的正式操作，不是本次代码或服务重启造成；页面分类字段无变化，可以继续重启。
+- Task 20 已合入 `main@0d62d55`，目标测试与语法检查通过。
+- 第一次重启脚本等待 20 次仍未得到健康结果，未继续重复启动；当前进入启动诊断。
+- 诊断确认新进程 PID 22424 从主工作区运行，健康 200，静态脚本包含 `recognizePageNames`；中文响应匹配误报，准备做 DOM 冒烟。
+- I 盘基线文件已定位为 `mur-design-service-restart-20260728-235851\library.json`；首次 Python 结构化比对因中文路径编码失败，改用 PowerShell 解析。
