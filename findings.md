@@ -373,3 +373,28 @@ Skill 应按任务类型强制使用，而不是每次无差别全部调用。�
 - 清单 SHA-256：代码 `3CEFBD91AB81D3C2A0BA6735D421CFA51BB02D84070890FC7EE16C246FF7C4E9`；正式数据 `EAC953E1F9783BA21D123E97D54B030C61FFC874DDAF985F0C9558A4310EEEB1`；输出 `EAD8B96F78BF35882DE5597FDB2D24A3343E55C62E08F473FAE6CC520FD4ACA2`；设计资料 `840EDD0192A72A88CDEA31B96601A18C055C67CF13D5144407B24E976B5A775F`。
 - Git 全局与本地均没有用户身份；首次提交将只在本仓库设置 `Mur Design 00 <mur-design-00@local>`。
 - 仓库本地身份已设置为 `Mur Design 00 <mur-design-00@local>`；首次根提交为 `21611cabe2ce4b6d10cb99a017a33edb5f2e3df8`，提交前最终门禁为 56 个文件，禁区/大文件/空白/敏感信息/ignored-tracked/unstaged 全部 0。
+
+# 2026-07-28 Task 30 图片资料库与素材识别
+
+- 当前分支为 `main`，工作树干净，基线提交为 `dc9f295`（按任务要求作为本轮语义基线）；本轮不提交、不合并。
+- 资料库与识别基础集中在 `server.py`、`web/app.js`、`web/index.html`；已有 `assets`、`recognition_draft`、`review_state`、`asset_classification_memory`、分类下拉和图片查看器。
+- 现有后端已经有 `ensure_asset_taxonomy()`、`remember_manual_asset_classification()`、`remembered_asset_result()`、`normalize_asset_category()` 等分类和记忆入口；需要用测试副本验证其人工优先级和未知回退是否完整覆盖本任务边界。
+- 前端已有关键词搜索 `assetSearch`、分类筛选、卡片图片查看、待确认保存动作；本轮优先补行为测试，不在无证据情况下扩展 UI。
+- `test_fixtures` 目前只有页面识别评估 JSON，没有正式图片素材样本；只能在临时测试目录生成脱敏/合成小图，不能读取正式 `workspace_data`。
+- 搜索结果显示 `server.py` 会在启动迁移时规范化素材页面类型；本轮必须避开正式启动和正式数据写回，测试时显式替换数据目录/临时库。
+- 系统 Python 执行 `session-catchup.py` 失败，错误为 `source code string cannot contain null bytes`；已停止重试并使用长期记录恢复上下文。
+- `normalize_vision_result()` 当前只做类别存在性和 `normalize_object_type()` 字符串归一化；未知/跨类别具体类型可能被原样保留，存在“饰品/地毯 + 床”这类明显错误组合风险。
+- 现有 `is_manual_saved_asset()` 只保护 `classification_source` 为 `manual`/`manual-review` 且非 pending 的素材；`recognition_candidates()` 已排除这类素材，人工记忆按 `content_hash` 复用。
+- 资料库搜索与查看目前由 `/api/library` 返回资产、前端 `filteredAssets()` 客户端过滤和 `openImageViewer()` 查看，未发现需要新建后端搜索接口的确凿证据；本轮先保持公共接口不变。
+- 现有素材提取函数以 `content_hash` 写入资产、保存原图到 `ASSETS_DIR`，并通过 `deduplicate_library_assets()` 合并同项目重复图；测试应使用临时目录隔离这些路径。
+- 识别规则已落地：具体类型必须属于当前一级分类；若模型把有效子类（如地毯）放在 `subcategory` 而把跨类类型（如床）放在 `object_type`，以后者无效时采用有效子类；两者都冲突则降级“待确认/其他”。
+- 增加受控类别别名：`地毯` 归一为 `饰品/地毯`，`窗帘`/`窗帘布` 归一为 `材质/面料/窗帘`；默认 taxonomy 和前端初始选项同步更新。
+- 识别入口现在同时保护已保存人工分类和 `manual-draft` 待确认草稿，即便绕过候选筛选直接调用也不覆盖；未知结果仍以 `recognition_draft` 保存并保留原 `filename`。
+- 验证证据：新增隔离测试 `10/10` 通过；`server.py` 与测试文件 `py_compile` 通过；`web/app.js` Node 语法检查通过；默认 taxonomy 共 88 个具体类型均能保持合法归一化；`git diff --check` 无输出。
+- 未完成/待确认：未使用真实图片模型或正式资料库样本做识别验收；需由 00 在脱敏样本/测试副本上验收实际家具、地毯、灯具、饰品、窗帘图片及图库交互后再合并。
+- Worktree 迁移确认：当前根目录为 `C:/Users/Administrator/.codex/worktrees/6028/软装设计软件`，最终分支为 `task/30-image-library-material-recognition`，不是 `main`；主工作区仍单独位于 `G:/软装设计软件`。
+- Task 30 未提交变更已完整迁入：`server.py`、`web/app.js`、`test_image_library_material_recognition.py`、`task_plan.md`、`findings.md`、`progress.md`；继续保持不提交、不合并。
+- 迁移后复验结果与迁移前一致：隔离测试 `10/10`，Python/Node 语法检查及空白门禁全部通过；没有启动服务或连接正式资料库。
+- 迁移初检时分支临时名为 `codex/mur-design30`，最终审计时已切换为治理文档规定的 `task/30-image-library-material-recognition`；HEAD 和未提交改动未因此丢失。
+- 全量回归证据：Python 语法检查 `7` 个文件通过，Node 语法检查 `4` 个文件通过，Task 30 隔离测试 `10/10` 通过，`git diff --check` 无输出。
+- 自动保存/依赖边界：本轮 diff 没有新增 `write_library`、`auto-save` 或 `system-auto`；根目录没有 `package.json`、`requirements.txt`、`pyproject.toml` 等依赖清单被修改或新增。

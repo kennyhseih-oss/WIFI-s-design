@@ -231,3 +231,24 @@
 - 测试后业务代码、当前资料库、服务健康、错误日志和四组备份清单复验通过；已把恢复点、双数据哈希、测试结果和任务启用条件写入 `handoff.md`。
 - 已创建首次根提交 `21611cabe2ce4b6d10cb99a017a33edb5f2e3df8`（`chore: establish Mur Design safety baseline`）。准备提交最终完成记录并创建 `baseline-2026-07-28` 标签。
 - 最终验证脚本除 `git fsck` 输出行数判断外全部通过；fsck 可能仅报告初始暂存产生的不可达对象，需按退出码和完整输出复核。该记录变更将提交后移动基线标签到最终干净状态。
+
+# 2026-07-28 Task 30 图片资料库与素材识别
+
+- 已先向用户汇报当前状态、发现和下一步，明确只使用测试副本/脱敏样本。
+- 已读取 `handoff.md`、`task_plan.md`、`findings.md`、`progress.md`；已读取 `using-superpowers`、`planning-with-files`、`brainstorming`、`test-driven-development` 技能说明。
+- `session-catchup.py` 因系统 Python 环境错误未能运行，已记录；计划文件已追加 Task 30 阶段和错误记录。
+- 已确认当前工作树干净；已追加本轮发现，下一步读取现有识别/资料库接口与测试实现，随后按 TDD 先写失败测试。
+- 已完成相关代码与测试阅读：确认素材提取、资料库存取、前端搜索/查看、识别归一化、人工记忆和候选排除的现有边界。
+- 已识别首个可验证缺口：跨类别 `object_type` 未回退；下一步先追加 RED 测试并用打包 Python 运行，确认失败原因正确后再实现。
+- 已按 TDD 完成 RED/GREEN：先观察跨类别冲突、人工保存保护和窗帘类型测试失败，再实现归一化、入口保护和 taxonomy 别名/选项。
+- 新增 `test_image_library_material_recognition.py`，当前 10 个隔离测试全绿；测试使用临时资料库路径，不读取正式 `workspace_data`。
+- 已修改 `server.py` 与 `web/app.js` 的受控类型规则；尚未提交或合并，下一步运行语法检查、工作树审计并记录最终证据。
+- 最终验证：隔离测试 `10/10` 通过；打包 Python `py_compile` 通过；打包 Node `--check web/app.js` 通过；88 个默认具体类型逐项归一化自检通过；`git diff --check` 通过。
+- 交付边界：未启动服务，未读取/复制/修改正式 `workspace_data`，未启用自动保存，未新增依赖，未提交或合并；现有资料库搜索/查看路径保持 `/api/library` + 前端过滤/查看器，待 00 验收。
+- 已迁移到独立 worktree `C:/Users/Administrator/.codex/worktrees/6028/软装设计软件`，最终分支 `task/30-image-library-material-recognition`；`git worktree list` 确认与 `main` 主工作区分离。
+- 迁移后的工作树保留 Task 30 全部未提交变更；下一步仅在本 worktree 复跑隔离测试和语法检查，不访问正式 `workspace_data`。
+- 独立 worktree 复验完成：素材识别隔离测试 `10/10` 通过，Python AST 语法检查通过，Node `--check web/app.js` 通过，`git diff --check` 通过。
+- 复验前确认本 worktree 的 `workspace_data` 不存在；没有读取、复制或修改 `G:/软装设计软件/workspace_data` 正式数据。
+- 测试导入仅在本 worktree 创建了 5 个空 `workspace_data` 子目录、无文件且非链接；确认目标位于本 worktree 后已清理，最终 `workspace_data` 不存在。
+- 当前任务回归完成：Python 全量语法 `7` 个文件通过，Node 全量语法 `4` 个文件通过，Task 30 目标测试 `10/10` 通过，`git diff --check` 通过。
+- 边界审计完成：本轮 diff 未新增 `write_library`/自动保存逻辑；未发现依赖清单文件；正式 `workspace_data` 未读写，独立 worktree 测试目录已清理。
