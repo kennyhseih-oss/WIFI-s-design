@@ -1,5 +1,12 @@
 # 子任务自主交付与 00 异常介入试运行
 
+## Amendment v2 (2026-07-29)
+
+- [x] Remove user-facing workflow-mode choice.
+- [x] Define direct single-task delivery and one-hop wrong-task routing.
+- [x] Define multi-domain misroute escalation to 00 without source-task participation.
+- [x] Preserve conflict, formal-data, protected-path, failure and rollback gates.
+
 ## 目标
 
 将日常单任务流程改为“子任务自主交付、00 异常介入”，减少重复转交、重复验收、全量回归和无意义的全工作区同步，同时保留正式数据、跨任务、公共接口和冲突场景的安全门禁。

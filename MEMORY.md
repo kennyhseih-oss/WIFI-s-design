@@ -34,7 +34,7 @@
 - Before any migration or formal-data write, create an I-drive backup and compare structured data plus hashes before and after.
 - Startup migrations must be tested against a copy first; they must preserve human classifications and excluded assets.
 - Formal `workspace_data` migration, release, and `main` integration are controlled by task `00` only.
-- Use independent branches and `.worktrees` for feature tasks. Do not edit or merge `main` from a subtask.
+- Use independent branches and `.worktrees` for feature tasks. An eligible single-task subtask may merge its own verified change into `main` through the governance gate; 00 controls multi-task coordination, formal data, conflicts, rollback, and releases.
 - Recovery baselines and large temporary artifacts belong under `I:\Codex镜像\codex临时文件`.
 
 ## Validation
