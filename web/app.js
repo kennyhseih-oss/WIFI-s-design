@@ -51,6 +51,7 @@ const state = {
 const viewerState = { scale: 1, x: 0, y: 0, dragging: false, pointerX: 0, pointerY: 0 };
 let taxonomyDragState = null;
 let pagePrefixReturnFocus = null;
+const dialogState = { element: null, returnFocus: null, handler: null };
 
 function rebuildCompositionAssetIndex() {
   const index = new Map();
@@ -192,7 +193,7 @@ function togglePageNameEditor(button) {
 
 function pagePrefixManagerHtml(prefixes = pageNamePrefixes()) {
   const rows = prefixes.map((item) => `<div class="page-prefix-row"><input class="page-prefix-name-input" data-prefix="${escapeHtml(item.id)}" type="text" value="${escapeHtml(item.name)}" aria-label="修改页面类型（XXX）：${escapeHtml(item.name)}"><span>${item.allow_without_suffix ? "固定名称" : "XXX-YYY"}</span><button class="save-page-prefix-rename" data-prefix="${escapeHtml(item.id)}" type="button">保存修改</button></div>`).join("");
-  return `<div id="pagePrefixModal" class="taxonomy-modal page-prefix-modal" role="dialog" aria-modal="true" aria-label="页面类型管理"><div class="taxonomy-dialog page-prefix-dialog"><div class="taxonomy-dialog-head"><div><span class="section-kicker">分页命名</span><h3>管理页面类型（XXX）</h3></div><button id="pagePrefixClose" class="ghost-button icon-button" type="button" aria-label="关闭">×</button></div><p class="taxonomy-note">系统只能使用这里已有的页面类型（XXX）。新增页面类型由你决定；修改名称会同步更新已有页面、系统预填和长期记忆。</p><div class="taxonomy-add-row"><input id="newPageNamePrefix" class="small-input" type="text" placeholder="新增页面类型（XXX）…"><button id="addPageNamePrefix" class="ghost-button" type="button">新增页面类型</button></div><div class="page-prefix-list">${rows}</div><p class="page-prefix-sync-note">保存修改后会同步更新已有页面，本期不提供删除页面类型。</p></div></div>`;
+  return `<div id="pagePrefixModal" class="taxonomy-modal page-prefix-modal" role="dialog" aria-modal="true" aria-labelledby="pagePrefixTitle" tabindex="-1"><div class="taxonomy-dialog page-prefix-dialog"><div class="taxonomy-dialog-head"><div><span class="section-kicker">分页命名</span><h3 id="pagePrefixTitle">管理页面类型（XXX）</h3></div><button id="pagePrefixClose" class="ghost-button icon-button" type="button" aria-label="关闭">×</button></div><p class="taxonomy-note">系统只能使用这里已有的页面类型（XXX）。新增页面类型由你决定；修改名称会同步更新已有页面、系统预填和长期记忆。</p><div class="taxonomy-add-row"><input id="newPageNamePrefix" class="small-input" type="text" placeholder="新增页面类型（XXX）…"><button id="addPageNamePrefix" class="ghost-button" type="button">新增页面类型</button></div><div class="page-prefix-list">${rows}</div><p class="page-prefix-sync-note">保存修改后会同步更新已有页面，本期不提供删除页面类型。</p></div></div>`;
 }
 
 function formatDate(value) {
@@ -204,8 +205,59 @@ function formatDate(value) {
 
 function setStatus(message, kind = "") {
   const target = $("#uploadStatus");
+  target.setAttribute("role", "status");
+  target.setAttribute("aria-live", "polite");
+  // aria-live="polite" announces asynchronous saves without interrupting input.
   target.textContent = message;
   target.className = `upload-status ${kind}`;
+}
+
+function dialogFocusableElements(dialog) {
+  if (!dialog) return [];
+  return Array.from(dialog.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex=\"-1\"])"))
+    .filter((element) => !element.disabled && !element.hidden && !element.closest("[hidden]"));
+}
+
+function activateDialogFocus(dialog, initialSelector = "") {
+  if (!dialog) return;
+  if (dialogState.element && dialogState.element !== dialog) deactivateDialogFocus(dialogState.element, false);
+  deactivateDialogFocus(dialog, false);
+  dialogState.element = dialog;
+  dialogState.returnFocus = document.activeElement;
+  if (!dialog.hasAttribute("tabindex")) dialog.setAttribute("tabindex", "-1");
+  const handler = (event) => {
+    if (event.key !== "Tab") return;
+    const focusables = dialogFocusableElements(dialog);
+    if (!focusables.length) {
+      event.preventDefault();
+      dialog.focus();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+  dialog.addEventListener("keydown", handler);
+  dialogState.handler = handler;
+  const initial = initialSelector ? dialog.querySelector(initialSelector) : null;
+  const focusable = initial && !initial.disabled ? initial : dialogFocusableElements(dialog)[0];
+  (focusable || dialog).focus();
+}
+
+function deactivateDialogFocus(dialog, restoreFocus = true) {
+  if (!dialog || dialogState.element !== dialog) return;
+  if (dialogState.handler) dialog.removeEventListener("keydown", dialogState.handler);
+  const returnFocus = dialogState.returnFocus;
+  dialogState.element = null;
+  dialogState.returnFocus = null;
+  dialogState.handler = null;
+  if (restoreFocus && returnFocus?.isConnected) returnFocus.focus();
 }
 
 function assetIsStored(asset) {
@@ -514,7 +566,7 @@ function openProject(projectId) {
         <label class="recognition-pending-toggle"><input id="pendingOnlyToggle" type="checkbox" ${state.recognitionPendingOnly ? "checked" : ""}><span>只识别待确认图片</span><strong>${inventory.pending} 张</strong></label>
         <div class="recognition-batch-size"><span>每批处理</span><div class="batch-size-segments" role="group" aria-label="每批识别数量">${[10, 20, 50].map((size) => `<button class="batch-size-button ${state.recognitionBatchSize === size ? "is-active" : ""}" data-batch-size="${size}" type="button" aria-pressed="${state.recognitionBatchSize === size}">${size} 张</button>`).join("")}</div></div>
       </div>
-      <div id="recognitionProgress" class="recognition-progress ${progressVisible ? "" : "hidden"}">
+      <div id="recognitionProgress" class="recognition-progress ${progressVisible ? "" : "hidden"}" role="status" aria-live="polite" aria-atomic="true">
         <div class="progress-track"><span id="recognitionProgressBar" style="width:${batchTotal ? Math.round(batchCompleted / batchTotal * 100) : 0}%"></span></div>
         <div class="progress-meta"><span id="recognitionProgressText">本批 ${batchCompleted}/${batchTotal}</span>${progressAction}</div>
       </div>
@@ -686,8 +738,9 @@ async function saveSlidePageName(editor, button) {
 
 function closePagePrefixManager(restoreFocus = true) {
   const modal = $("#pagePrefixModal");
+  deactivateDialogFocus(modal, restoreFocus);
   if (modal) modal.remove();
-  if (restoreFocus && pagePrefixReturnFocus?.isConnected) pagePrefixReturnFocus.focus();
+  pagePrefixReturnFocus = null;
 }
 
 function openPagePrefixManager() {
@@ -707,7 +760,7 @@ function openPagePrefixManager() {
     if (event.key === "Enter") createPageNamePrefix(event.currentTarget, $("#addPageNamePrefix"));
   });
   $$(".save-page-prefix-rename", modal).forEach((button) => button.addEventListener("click", () => renamePageNamePrefix(button)));
-  $("#newPageNamePrefix").focus();
+  activateDialogFocus(modal, "#newPageNamePrefix");
 }
 
 async function mutatePageNamePrefix(method, url, name, button, successMessage) {
@@ -1138,7 +1191,7 @@ function openSlideEditor(projectId, slideNumber) {
   const project = state.library.projects.find((item) => item.id === projectId);
   const slide = project?.slides?.find((item) => Number(item.number) === Number(slideNumber));
   if (!project || !slide) return;
-  $("#slideEditor")?.remove();
+  closeSlideEditor(false);
   const assets = slideAssets(projectId, slideNumber);
   const currentType = slide.classification?.label || PAGE_TYPES[PAGE_TYPES.length - 1]?.[0] || "";
   const imageCards = assets.length ? assets.map((asset) => `<article class="slide-asset-card ${asset.excluded ? "is-excluded" : ""}">
@@ -1148,14 +1201,14 @@ function openSlideEditor(projectId, slideNumber) {
       ${asset.excluded ? `<button class="restore-slide-asset ghost-button" data-slide-asset="${asset.id}" type="button">恢复图片</button>` : `<button class="delete-slide-asset" data-slide-asset="${asset.id}" type="button">删除图片</button>`}
       ${asset.is_composite && asset.group_id && Number(asset.group_member_count || 0) > 1 ? `<button class="split-slide-asset ghost-button" data-split-slide-asset="${asset.id}" type="button">拆散组合</button>` : ""}</div>
     </article>`).join("") : `<div class="empty-state compact"><h4>这一页没有提取到图片</h4><p>页面仍可单独分类，后续可在图库中继续补充资料。</p></div>`;
-  document.body.insertAdjacentHTML("beforeend", `<div id="slideEditor" class="slide-editor" role="dialog" aria-modal="true" aria-label="页面与图片编辑">
-    <div class="slide-editor-panel"><div class="slide-editor-head"><div><span class="section-kicker">页面编辑</span><h3>第 ${slide.number} 页 · 页面与图片</h3></div><div class="slide-editor-head-actions"><button id="slideRecognize" class="ghost-button" type="button">补识别本页</button><button id="closeSlideEditor" class="ghost-button icon-button" type="button" aria-label="关闭">×</button></div></div>
+  document.body.insertAdjacentHTML("beforeend", `<div id="slideEditor" class="slide-editor" role="dialog" aria-modal="true" aria-labelledby="slideEditorTitle" tabindex="-1">
+    <div class="slide-editor-panel"><div class="slide-editor-head"><div><span class="section-kicker">页面编辑</span><h3 id="slideEditorTitle">第 ${slide.number} 页 · 页面与图片</h3></div><div class="slide-editor-head-actions"><button id="slideRecognize" class="ghost-button" type="button">补识别本页</button><button id="closeSlideEditor" class="ghost-button icon-button" type="button" aria-label="关闭">×</button></div></div>
       <div class="slide-editor-main"><div id="slideRegionCanvas" class="slide-editor-preview-wrap"><button id="slidePreviewButton" class="slide-editor-preview" type="button" ${slide.preview_url ? "" : "disabled"}>${slide.preview_url ? `<img src="${slide.preview_url}" alt="第 ${slide.number} 页大图预览">` : `<span>暂无页面预览</span>`}</button>${slide.preview_url ? `<div id="slideRegionLayer" class="slide-region-layer" aria-label="大图标记区域"></div><div class="slide-region-tools"><button id="slideRegionToggle" class="ghost-button" type="button" aria-pressed="false">标记大图区域</button><span>${slideManualRegions(slide).length ? `已标记 ${slideManualRegions(slide).length} 个区域` : "漏识别时可在大图上拖出图片区域"}</span></div>` : ""}</div><div class="slide-editor-page-fields"><label class="filter-control"><span>这一页的代表内容</span><select id="slideClassification" class="small-select">${pageTypeOptions(currentType)}</select></label><p class="slide-editor-text">${escapeHtml(slide.text || "未提取到文字")}</p><div class="slide-editor-hint">页面分类会作为后续方案制作的可选内容；图片分类可单独保存。</div></div></div>
       <div class="slide-editor-assets-heading"><div><span class="section-kicker">本页图片</span><h4>${assets.length} 张图片，可逐张分类或删除</h4></div></div><div class="slide-asset-grid">${imageCards}</div>
     </div></div>`);
-  $("#closeSlideEditor").addEventListener("click", () => $("#slideEditor")?.remove());
+  $("#closeSlideEditor").addEventListener("click", () => closeSlideEditor());
   $("#slideRecognize").addEventListener("click", () => startSlideRecognition(projectId, slideNumber, $("#slideRecognize")));
-  $("#slideEditor").addEventListener("click", (event) => { if (event.target.id === "slideEditor") $("#slideEditor")?.remove(); });
+  $("#slideEditor").addEventListener("click", (event) => { if (event.target.id === "slideEditor") closeSlideEditor(); });
   $("#slideClassification").addEventListener("change", (event) => saveSlideClassification(projectId, slideNumber, event.target));
   if (slide.preview_url) setupSlideRegionMarker(projectId, slideNumber, slide);
   $$("[data-slide-asset-preview]").forEach((button) => button.addEventListener("click", () => {
@@ -1179,6 +1232,14 @@ function openSlideEditor(projectId, slideNumber) {
   }));
   $$(".restore-slide-asset").forEach((button) => button.addEventListener("click", () => saveSlideAsset(button.dataset.slideAsset, { excluded: false, category: "待确认" }, projectId, slideNumber)));
   $$('[data-split-slide-asset]').forEach((button) => button.addEventListener("click", () => splitSlideAsset(button.dataset.splitSlideAsset, projectId, slideNumber)));
+  activateDialogFocus($("#slideEditor"), "#closeSlideEditor");
+}
+
+function closeSlideEditor(restoreFocus = true) {
+  const editor = $("#slideEditor");
+  if (!editor) return;
+  deactivateDialogFocus(editor, restoreFocus);
+  editor.remove();
 }
 
 function compositionPageTypeOptions(selected) {
@@ -1486,7 +1547,7 @@ function categoryOptions(selected) {
 }
 
 function taxonomyModalHtml() {
-  return `<div id="taxonomyModal" class="taxonomy-modal" role="dialog" aria-modal="true" aria-label="分类选项管理"><div class="taxonomy-dialog"><div class="taxonomy-dialog-head"><div><span class="section-kicker">分类设置</span><h3>编辑图片分类选项</h3></div><button id="taxonomyClose" class="ghost-button icon-button" type="button" aria-label="关闭">×</button></div><p class="taxonomy-note">“待确认”用于接收未确定图片，不能删除；其他大类都可尝试删除，但已有图片或人工记忆使用时会提示先重新分类。</p><div class="taxonomy-add-row"><input id="newTaxonomyCategory" class="small-input" type="text" placeholder="新增一级分类"><button id="addTaxonomyCategory" class="ghost-button" type="button">新增分类</button></div><div id="taxonomyCategoryList" class="taxonomy-category-list"></div></div></div>`;
+  return `<div id="taxonomyModal" class="taxonomy-modal" role="dialog" aria-modal="true" aria-labelledby="taxonomyTitle" tabindex="-1"><div class="taxonomy-dialog"><div class="taxonomy-dialog-head"><div><span class="section-kicker">分类设置</span><h3 id="taxonomyTitle">编辑图片分类选项</h3></div><button id="taxonomyClose" class="ghost-button icon-button" type="button" aria-label="关闭">×</button></div><p class="taxonomy-note">“待确认”用于接收未确定图片，不能删除；其他大类都可尝试删除，但已有图片或人工记忆使用时会提示先重新分类。</p><div class="taxonomy-add-row"><input id="newTaxonomyCategory" class="small-input" type="text" placeholder="新增一级分类"><button id="addTaxonomyCategory" class="ghost-button" type="button">新增分类</button></div><div id="taxonomyCategoryList" class="taxonomy-category-list"></div></div></div>`;
 }
 
 function clearTaxonomyDragState() {
@@ -1497,6 +1558,12 @@ function clearTaxonomyDragState() {
 function taxonomyDropDestinationIndex(sourceIndex, targetIndex) {
   if (!Number.isInteger(sourceIndex) || !Number.isInteger(targetIndex) || sourceIndex < 0 || targetIndex < 0) return sourceIndex;
   return targetIndex;
+}
+
+function taxonomyKeyboardDestinationIndex(sourceIndex, direction, length) {
+  if (!Number.isInteger(sourceIndex) || !Number.isInteger(length) || length < 1) return sourceIndex;
+  const delta = direction === "up" ? -1 : direction === "down" ? 1 : 0;
+  return Math.min(length - 1, Math.max(0, sourceIndex + delta));
 }
 
 function bindTaxonomyDragAndDrop() {
@@ -1537,6 +1604,18 @@ function bindTaxonomyDragAndDrop() {
       }
     });
     row.addEventListener("dragend", clearTaxonomyDragState);
+    row.addEventListener("keydown", (event) => {
+      if (event.target !== row || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+      event.preventDefault();
+      const section = row.closest(".taxonomy-category");
+      const items = section ? $$(".taxonomy-type-row", section) : [];
+      const sourceIndex = items.indexOf(row);
+      const direction = event.key === "ArrowUp" ? "up" : "down";
+      const destination = taxonomyKeyboardDestinationIndex(sourceIndex, direction, items.length);
+      if (sourceIndex >= 0 && destination !== sourceIndex) {
+        updateTaxonomy({ action: "reorder_object_type", category: row.dataset.category, object_type: row.dataset.taxonomyType, target_index: destination });
+      }
+    });
   });
 }
 
@@ -1547,7 +1626,7 @@ function renderTaxonomyModal() {
     const protectedCategory = SYSTEM_CATEGORIES.has(category);
     const deletableCategory = category !== "待确认";
     const types = OBJECT_TYPES[category] || [];
-    return `<section class="taxonomy-category"><div class="taxonomy-category-head"><strong>${escapeHtml(category)}</strong><span>${protectedCategory ? "系统分类" : "自定义"}</span><div class="taxonomy-actions"><button class="taxonomy-move-category" data-category="${escapeHtml(category)}" data-direction="up" type="button" title="上移分类" aria-label="上移分类" ${index === 0 ? "disabled" : ""}>↑</button><button class="taxonomy-move-category" data-category="${escapeHtml(category)}" data-direction="down" type="button" title="下移分类" aria-label="下移分类" ${index === CATEGORIES.length - 1 ? "disabled" : ""}>↓</button><button class="taxonomy-edit-category" data-category="${escapeHtml(category)}" type="button">编辑</button>${deletableCategory ? `<button class="taxonomy-delete-category" data-category="${escapeHtml(category)}" type="button" title="删除空分类">删除</button>` : ""}</div></div><div class="taxonomy-types">${types.length ? types.map((type) => `<div class="taxonomy-type-row" draggable="true" data-taxonomy-type="${escapeHtml(type)}" data-category="${escapeHtml(category)}"><span class="taxonomy-drag-handle" title="拖动排序" aria-label="拖动排序">⠿</span><span>${escapeHtml(type)}</span><button class="taxonomy-edit-type" data-category="${escapeHtml(category)}" data-type="${escapeHtml(type)}" type="button">编辑</button><button class="taxonomy-delete-type" data-category="${escapeHtml(category)}" data-type="${escapeHtml(type)}" type="button">删除</button></div>`).join("") : `<span class="taxonomy-empty">暂无子分类</span>`}</div><div class="taxonomy-type-add"><input class="taxonomy-new-type" data-category="${escapeHtml(category)}" type="text" placeholder="新增子分类"><button class="taxonomy-add-type" data-category="${escapeHtml(category)}" type="button">＋</button></div></section>`;
+    return `<section class="taxonomy-category"><div class="taxonomy-category-head"><strong>${escapeHtml(category)}</strong><span>${protectedCategory ? "系统分类" : "自定义"}</span><div class="taxonomy-actions"><button class="taxonomy-move-category" data-category="${escapeHtml(category)}" data-direction="up" type="button" title="上移分类" aria-label="上移分类" ${index === 0 ? "disabled" : ""}>↑</button><button class="taxonomy-move-category" data-category="${escapeHtml(category)}" data-direction="down" type="button" title="下移分类" aria-label="下移分类" ${index === CATEGORIES.length - 1 ? "disabled" : ""}>↓</button><button class="taxonomy-edit-category" data-category="${escapeHtml(category)}" type="button">编辑</button>${deletableCategory ? `<button class="taxonomy-delete-category" data-category="${escapeHtml(category)}" type="button" title="删除空分类">删除</button>` : ""}</div></div><div class="taxonomy-types">${types.length ? types.map((type, typeIndex) => `<div class="taxonomy-type-row" draggable="true" tabindex="0" aria-label="分类项：${escapeHtml(type)}，可用上下箭头排序" data-taxonomy-type="${escapeHtml(type)}" data-category="${escapeHtml(category)}"><span class="taxonomy-drag-handle" title="拖动排序" aria-hidden="true">⠿</span><span>${escapeHtml(type)}</span><button class="taxonomy-move-type" data-category="${escapeHtml(category)}" data-type="${escapeHtml(type)}" data-taxonomy-direction="up" type="button" title="上移子分类" aria-label="上移子分类" ${typeIndex === 0 ? "disabled" : ""}>↑</button><button class="taxonomy-move-type" data-category="${escapeHtml(category)}" data-type="${escapeHtml(type)}" data-taxonomy-direction="down" type="button" title="下移子分类" aria-label="下移子分类" ${typeIndex === types.length - 1 ? "disabled" : ""}>↓</button><button class="taxonomy-edit-type" data-category="${escapeHtml(category)}" data-type="${escapeHtml(type)}" type="button">编辑</button><button class="taxonomy-delete-type" data-category="${escapeHtml(category)}" data-type="${escapeHtml(type)}" type="button">删除</button></div>`).join("") : `<span class="taxonomy-empty">暂无子分类</span>`}</div><div class="taxonomy-type-add"><input class="taxonomy-new-type" data-category="${escapeHtml(category)}" type="text" placeholder="新增子分类"><button class="taxonomy-add-type" data-category="${escapeHtml(category)}" type="button">＋</button></div></section>`;
   }).join("");
   bindTaxonomyDragAndDrop();
   $$(".taxonomy-move-category").forEach((button) => button.addEventListener("click", () => updateTaxonomy({ action: "move_category", category: button.dataset.category, direction: button.dataset.direction })));
@@ -1561,6 +1640,14 @@ function renderTaxonomyModal() {
   $$(".taxonomy-edit-type").forEach((button) => button.addEventListener("click", () => {
     const value = window.prompt("输入新的子分类名称", button.dataset.type);
     if (value && value.trim() && value.trim() !== button.dataset.type) updateTaxonomy({ action: "rename_object_type", category: button.dataset.category, object_type: button.dataset.type, new_object_type: value.trim() });
+  }));
+  $$(".taxonomy-move-type").forEach((button) => button.addEventListener("click", () => {
+    const section = button.closest(".taxonomy-category");
+    const rows = section ? $$(".taxonomy-type-row", section) : [];
+    const row = button.closest(".taxonomy-type-row");
+    const sourceIndex = row ? rows.indexOf(row) : -1;
+    const destination = taxonomyKeyboardDestinationIndex(sourceIndex, button.dataset.taxonomyDirection, rows.length);
+    if (sourceIndex >= 0 && destination !== sourceIndex) updateTaxonomy({ action: "reorder_object_type", category: button.dataset.category, object_type: button.dataset.type, target_index: destination });
   }));
   $$(".taxonomy-delete-type").forEach((button) => button.addEventListener("click", () => {
     if (window.confirm(`删除子分类“${button.dataset.type}”？`)) updateTaxonomy({ action: "delete_object_type", category: button.dataset.category, object_type: button.dataset.type });
@@ -1607,23 +1694,29 @@ async function updateTaxonomy(updates) {
 
 function openTaxonomyManager() {
   if (!$("#taxonomyModal")) document.body.insertAdjacentHTML("beforeend", taxonomyModalHtml());
-  $("#taxonomyModal").classList.remove("hidden");
+  const modal = $("#taxonomyModal");
+  modal.classList.remove("hidden");
   $("#taxonomyClose").onclick = () => {
-    $("#taxonomyModal").classList.add("hidden");
+    deactivateDialogFocus(modal);
+    modal.classList.add("hidden");
     if (state.view === "assets") renderAssets();
+  };
+  modal.onkeydown = (event) => {
+    if (event.key === "Escape") $("#taxonomyClose").click();
   };
   $("#addTaxonomyCategory").onclick = () => {
     const input = $("#newTaxonomyCategory");
     if (input.value.trim()) updateTaxonomy({ action: "add_category", value: input.value.trim() });
   };
   renderTaxonomyModal();
+  activateDialogFocus(modal, "#newTaxonomyCategory");
 }
 
 function ensureImageViewer() {
   if ($("#imageViewer")) return;
-  document.body.insertAdjacentHTML("beforeend", `<div id="imageViewer" class="image-viewer hidden" role="dialog" aria-modal="true" aria-label="图片查看器">
+  document.body.insertAdjacentHTML("beforeend", `<div id="imageViewer" class="image-viewer hidden" role="dialog" aria-modal="true" aria-labelledby="viewerCaption" tabindex="-1">
     <div class="viewer-toolbar">
-      <div id="viewerCaption" class="viewer-caption"></div>
+      <div id="viewerCaption" class="viewer-caption" role="heading" aria-level="2"></div>
       <div class="viewer-controls">
         <button id="viewerZoomOut" type="button" aria-label="缩小" title="缩小">−</button>
         <output id="viewerScale">100%</output>
@@ -1704,12 +1797,13 @@ function openImageViewer(asset) {
   $("#viewerCaption").textContent = `${asset.subcategory || asset.category || "方案图片"} · 第 ${asset.source_page || "?"} 页`;
   $("#imageViewer").classList.remove("hidden");
   document.body.classList.add("viewer-open");
-  $("#viewerClose").focus();
+  activateDialogFocus($("#imageViewer"), "#viewerClose");
 }
 
 function closeImageViewer() {
   const viewer = $("#imageViewer");
   if (!viewer) return;
+  deactivateDialogFocus(viewer);
   viewer.classList.add("hidden");
   $("#viewerImage").src = "";
   document.body.classList.remove("viewer-open");
@@ -2183,7 +2277,12 @@ function switchView(view) {
   $("#assetsView").classList.toggle("hidden", view !== "assets");
   $("#stylesView").classList.toggle("hidden", view !== "styles");
   $("#compositionView").classList.toggle("hidden", view !== "composition");
-  $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.view === view));
+  $$(".nav-item").forEach((item) => {
+    const active = item.dataset.view === view;
+    item.classList.toggle("active", active);
+    if (active) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  });
   if (view === "overview") renderProjects();
   if (view === "assets") renderAssets();
   if (view === "styles") renderStyles();
