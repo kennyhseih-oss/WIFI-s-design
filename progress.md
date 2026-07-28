@@ -260,4 +260,7 @@
 - 已确认当前 `main` 为 `7fddcf3` 且干净，`.gitignore` 正确排除 `.worktrees`、`.planning/.active_plan`、`workspace_data`、`outputs` 和设计资料目录。
 - 已修改 `docs/multi-task-development-governance.md`：新增 5.1“用户命令自动分派与职责越界”，规定统一入口、主任务/协同任务、越界拒绝和 UI→80、素材→30、页面分类→20、性能→90 的示例。
 - 已修改 `docs/codex-task-setup-guide.md`：新增 5.0 统一入口分派表和 5.1 错发任务处理说明，用户不再需要自行判断任务或复制命令。
-- 下一步：向 10–90 发送统一职责通知，提交文档并运行结构与 Git 清洁度验证。
+- 本阶段下一步已完成：向 10–90 发送统一职责通知，提交文档并运行结构与 Git 清洁度验证。
+- 已向 10–90 九个线程发送统一职责通知；线程均已回到 idle/已读回执状态，10 已明确确认，其他线程已接收并完成本轮通知处理。
+- 文档结构检查通过：自动分派规则 6/6、固定职责 9/9；受保护路径被 Git 跟踪文件 0；`git diff --check` 通过。
+- 00 已提交 `fa8cc11 docs: define automatic task routing boundaries`，主分支保持 `main`，未修改业务代码和正式数据。
