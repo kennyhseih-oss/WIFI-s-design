@@ -1,5 +1,12 @@
 # Findings - 20 页面识别与分类记忆
 
+## 2026-07-29 Task 20 page preview and retention-role contract
+
+- The stored-page card no longer needs a visible "查看页面与图片" action. The preview itself is the entry point; non-deleted previews expose `data-slide-preview`, `role="button"`, keyboard Enter/Space handling, and call the existing `openSlideEditor` path. Deleted-page previews remain non-interactive so restoring a page remains an explicit action.
+- `server.page_classification_role(slide_or_classification)` is a read-only contract for downstream material filtering. It returns one of `effect`, `cover`, `classified`, `project-info`, or `pending`.
+- `effect` is reserved for the existing effect-page key/prefix; `cover` covers both cover and back-cover; a confirmed full name with a detail suffix is `classified`; any other confirmed page name without a detail suffix is `project-info`; placeholders are `pending`.
+- Task 30 should consume this helper when deciding what to keep in the material library. Task 20 does not modify asset extraction, filtering, or formal `workspace_data`.
+
 ## 2026-07-28 启动核对
 
 - 治理文档为任务 20 固定了分支 `task/20-page-recognition` 和工作区 `.worktrees/20-page-recognition`。

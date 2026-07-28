@@ -614,15 +614,23 @@ function openProject(projectId) {
     ${recognitionSection}
     <div class="stored-pages-heading"><div><span class="section-kicker">已储存页面</span><h3>原方案页面</h3></div><div class="stored-pages-heading-actions">${deletedSlideCount ? `<span class="deleted-page-summary">已删除 ${deletedSlideCount} 页，可在原位置恢复</span>` : ""}<button id="recognizePageNames" class="ghost-button" type="button" aria-busy="${pageNameRecognitionBusy ? "true" : "false"}" ${pageNameRecognitionBusy ? "disabled" : ""}>${pageNameRecognitionLabel}</button><button id="managePagePrefixes" class="ghost-button" type="button">管理页面类型</button></div></div>
     <div class="slide-list">${displaySlides.map((slide) => `<article class="slide-card ${slide.deleted ? "is-deleted" : ""}" data-slide-card="${slide.number}" tabindex="-1">
-      <div class="slide-preview">${slide.preview_url ? `<img src="${slide.preview_url}" alt="第 ${slide.number} 页预览">` : `<span>第 ${slide.number} 页</span>`}${slide.deleted ? `<span class="deleted-page-badge">已删除</span>` : ""}</div>
-      <div class="slide-info"><div class="slide-number">第 ${slide.number} 页</div>${slide.deleted ? `<div class="classification-pill">${escapeHtml(slide.classification?.label || "待确认")} <span>${pageNameStatus(slide)}</span></div><div class="slide-deleted-note">页面仍保留原页码；恢复页面不会恢复已排除图片。</div>` : pageNameControlsHtml(project, slide)}<p>${escapeHtml(slide.text || "未提取到文字")}</p><div class="slide-meta">图片 ${slide.image_count || 0} 张</div><div class="slide-actions">${slide.deleted ? `<button class="restore-slide-page" data-project="${project.id}" data-slide="${slide.number}" type="button">恢复页面</button>` : `<button class="slide-edit" data-project="${project.id}" data-slide="${slide.number}" type="button">查看页面与图片</button><button class="slide-recognize" data-project="${project.id}" data-slide="${slide.number}" type="button">补识别本页</button><button class="delete-slide-page" data-project="${project.id}" data-slide="${slide.number}" type="button">删除页面</button>`}</div></div>
+      <div class="slide-preview ${slide.deleted ? "" : "is-clickable"}" ${slide.deleted ? "" : `data-slide-preview data-project="${project.id}" data-slide="${slide.number}" role="button" tabindex="0" aria-label="查看第 ${slide.number} 页与图片"`}>${slide.preview_url ? `<img src="${slide.preview_url}" alt="第 ${slide.number} 页预览">` : `<span>第 ${slide.number} 页</span>`}${slide.deleted ? `<span class="deleted-page-badge">已删除</span>` : ""}</div>
+      <div class="slide-info"><div class="slide-number">第 ${slide.number} 页</div>${slide.deleted ? `<div class="classification-pill">${escapeHtml(slide.classification?.label || "待确认")} <span>${pageNameStatus(slide)}</span></div><div class="slide-deleted-note">页面仍保留原页码；恢复页面不会恢复已排除图片。</div>` : pageNameControlsHtml(project, slide)}<p>${escapeHtml(slide.text || "未提取到文字")}</p><div class="slide-meta">图片 ${slide.image_count || 0} 张</div><div class="slide-actions">${slide.deleted ? `<button class="restore-slide-page" data-project="${project.id}" data-slide="${slide.number}" type="button">恢复页面</button>` : `<button class="slide-recognize" data-project="${project.id}" data-slide="${slide.number}" type="button">补识别本页</button><button class="delete-slide-page" data-project="${project.id}" data-slide="${slide.number}" type="button">删除页面</button>`}</div></div>
     </article>`).join("")}</div></div>`;
 
   $("#backToProjects").addEventListener("click", () => switchView("overview"));
   $("#recognizePageNames").addEventListener("click", recognizeProjectPageNames);
   $("#managePagePrefixes").addEventListener("click", openPagePrefixManager);
   $$('[data-storage-mode]').forEach((button) => button.addEventListener("click", () => chooseStorageMode(button.dataset.storageMode)));
-  $$(".slide-edit").forEach((button) => button.addEventListener("click", () => openSlideEditor(button.dataset.project, Number(button.dataset.slide))));
+  $$('[data-slide-preview]').forEach((preview) => {
+    const open = () => openSlideEditor(preview.dataset.project, Number(preview.dataset.slide));
+    preview.addEventListener("click", open);
+    preview.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      open();
+    });
+  });
   $$(".slide-recognize").forEach((button) => button.addEventListener("click", () => startSlideRecognition(button.dataset.project, Number(button.dataset.slide), button)));
   $$(".delete-slide-page").forEach((button) => button.addEventListener("click", () => deleteProjectSlide(button.dataset.project, Number(button.dataset.slide))));
   $$(".restore-slide-page").forEach((button) => button.addEventListener("click", () => restoreProjectSlide(button.dataset.project, Number(button.dataset.slide))));

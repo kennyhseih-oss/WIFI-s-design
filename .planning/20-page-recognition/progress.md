@@ -1,5 +1,13 @@
 # Progress - 20 页面识别与分类记忆
 
+## 2026-07-29 Task 20 page preview and retention-role work
+
+- Read the Task 20 scoped planning, governance handoff, existing page naming UI, recognition pipeline, and effect-page routing code before editing.
+- TDD RED: added Node assertions for removing the stored-page "查看页面与图片" button and for opening the existing editor from the page preview; added Python assertions for a page retention-role helper.
+- TDD GREEN: `web/app.js` now makes non-deleted page previews open the existing editor on click or Enter/Space and removes the old action button; `web/app.css` adds clickable/focus affordances; `server.py` adds the read-only `page_classification_role` contract for Task 30 filtering.
+- No asset filtering, image extraction, formal data, or new page names were changed.
+- Target checks currently green: `test_recognition_pipeline.py` 33/33, `test_page_naming_ui.js` passed, `node --check web/app.js`, `py_compile server.py`, and `git diff --check`.
+
 ## 2026-07-28
 
 - 已启用 `using-superpowers`、`planning-with-files`、`using-git-worktrees`。

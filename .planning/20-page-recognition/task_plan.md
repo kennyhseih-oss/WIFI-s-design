@@ -23,6 +23,15 @@
 | 4. 实现与测试 | complete | 主 RED/GREEN + 非有限 policy 补充 RED/GREEN |
 | 5. 验证与交接 | in_progress | 完整验证通过，等待 00 验收 |
 
+## 2026-07-29 Task 20 page preview and retention-role phase
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Preview opens existing page/image viewer | complete | Removed the old card button; preview click and keyboard activation call `openSlideEditor`; deleted pages stay explicit restore-only |
+| Downstream page-retention contract | complete | Added read-only `page_classification_role`: effect/cover/classified/project-info/pending |
+| Task 30 boundary | complete | No image extraction/filtering or formal data changes; Task 30 consumes the helper |
+| Focused tests | complete | Python 33/33, Node page naming UI, JS/Python syntax, diff check pass |
+
 ## 00 首轮验收返工
 
 | Item | Status | Notes |

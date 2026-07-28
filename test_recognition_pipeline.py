@@ -16,6 +16,7 @@ from server import (
     normalize_page_name_prefixes,
     normalize_taxonomy,
     normalize_vision_result,
+    page_classification_role,
     parse_model_json,
     reject_page_name_candidate,
     rename_page_name_prefix,
@@ -66,6 +67,32 @@ def controlled_candidate_fixture():
 
 
 class RecognitionPipelineTests(unittest.TestCase):
+    def test_page_classification_role_distinguishes_effect_info_and_named_pages(self):
+        self.assertEqual(
+            page_classification_role({"key": "render", "label": "效果图页"}),
+            "effect",
+        )
+        self.assertEqual(
+            page_classification_role({"key": "manual", "label": "封面"}),
+            "cover",
+        )
+        self.assertEqual(
+            page_classification_role({"key": "manual", "label": "封底"}),
+            "cover",
+        )
+        self.assertEqual(
+            page_classification_role({"key": "plan", "label": "平面分析页"}),
+            "project-info",
+        )
+        self.assertEqual(
+            page_classification_role({"key": "manual", "label": "故事线-客厅"}),
+            "classified",
+        )
+        self.assertEqual(
+            page_classification_role({"key": "unknown", "label": "待确认"}),
+            "pending",
+        )
+
     def test_legacy_memory_initializes_stable_page_name_prefixes(self):
         library = {
             "classification_memory": [
