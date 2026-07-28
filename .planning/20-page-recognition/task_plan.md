@@ -76,6 +76,18 @@
 
 Node 回归使用 Codex 打包 Node 的绝对路径运行 `test_page_naming_ui.js`、`test_composition_export_ui.js` 和 `test_taxonomy_drag.js`。
 
+## 2026-07-29 路由：移除用户可见内部简称
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| 核对截图与文案入口 | complete | 截图对应分页分类编辑器；可见简称集中在 `web/app.js` |
+| TDD RED | complete | 目标 Node 测试在编辑器渲染结果的 `XXX/YYY` 禁用断言处失败 |
+| 最小文案修改 | complete | 已清理占位、提示、按钮、弹窗、说明与 ARIA 文案中的内部简称 |
+| Node 与语法回归 | complete | `web/` 遗漏扫描为 0；5 组 Node 和 `web/app.js` 语法检查全部通过 |
+| 路由交接 | complete | 已向 Task 40 发送 `ROUTE_COMPLETE`，并向 00 留下交付摘要；未提交、未合并 |
+
+验收边界：页面分类控件不再向用户显示内部简称；内部 `prefix_id/suffix`、完整名称拼接、人工优先和分类记忆行为保持不变。
+
 ## Decisions
 
 - 固定分支：`task/20-page-recognition`。

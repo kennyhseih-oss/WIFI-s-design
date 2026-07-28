@@ -93,3 +93,21 @@
 - 默认 Python 3.12 无法运行 planning 恢复脚本；已记录错误，未重复失败操作。
 - scoped findings 首次追加补丁因上下文少一个空格而被拒绝；文件未改变，改用精确尾部上下文后成功。
 - 直接调用 `node --version` 失败，因为当前 PATH 无 Node；不重试同一命令，改用 Codex 打包依赖定位器。
+
+## 2026-07-29 路由：移除用户可见内部简称
+
+- 已回执 `ROUTE_ACK route-40-20-20260729-001`。
+- 发现当前 Codex worktree 曾绑定旧分支/旧基线，按治理协议暂停并上报 00，未修改业务文件。
+- 00 已完成 worktree 收敛；当前为 `task/20-page-recognition@e718433`，状态干净。
+- 已核对用户截图和 `web/app.js` 首轮命中；确认范围为分页分类的用户可见文案，不改变内部命名体系。
+- 已创建本轮 UI 工作列表；下一步进入 Node 文案测试 RED。
+- 已修改 `test_page_naming_ui.js` 的文案契约：要求编辑器、管理弹窗和 `web/app.js` 均不再包含 `XXX/YYY`，生产文件尚未修改。
+- TDD RED 已确认：目标 Node 测试退出码 1，首个失败位于编辑器 HTML 的 `/XXX|YYY/` 禁用断言；实际输出仍含旧占位文字和 ARIA 标签。
+- 最小实现已完成：仅替换 `web/app.js` 的用户可见简称，并将管理行的 `XXX-YYY` 展示改为“组合名称”；内部命名逻辑未改。
+- TDD GREEN：`test_page_naming_ui.js` 退出码 0，输出 `page naming UI helper tests passed`。
+- 遗漏扫描：整个 `web/` 中 `XXX|YYY` 命中为 0。
+- 已确认 Node 回归集合为分页命名、taxonomy 拖拽、可访问性、性能优化和组合导出共 5 组；下一步全量执行。
+- Node 全量回归通过：`test_page_naming_ui.js`、`test_taxonomy_drag.js`、`test_ui_accessibility.js`、`test_performance_optimizations.js`、`test_composition_export_ui.js` 均退出码 0。
+- `node --check web/app.js` 通过，无 JavaScript 语法错误。
+- 最终独立复核：5/5 Node 通过，`web/` 简称命中 0，预期变更文件 5，staged 文件 0，分支为 `task/20-page-recognition@e718433`。
+- 已向 Task 40 发送 `ROUTE_COMPLETE route-40-20-20260729-001`，并向 00 发送完成摘要；未提交、未合并。
