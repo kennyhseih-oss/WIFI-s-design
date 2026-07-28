@@ -260,6 +260,14 @@
 - 已修改 `docs/codex-task-setup-guide.md`：用户可直接向任意子任务下单；复杂事项发给 00；错派单任务由子任务直接转交目标任务。
 - 当前只改文档和根 planning 记录，未修改业务代码、正式 `workspace_data`、导出、日志或依赖。
 - 已在治理规则和操作手册中补充目标回执、单次重试及失败回 00 兜底；仍未修改业务代码或正式数据。
+
+# 2026-07-28 重启前基线刷新
+
+- 已在 I 盘备份 Task 10 planning、二进制差异补丁和 SHA-256 清单；恢复后 3/3 哈希匹配。
+- 已提交路由回执规则，提交为 `8e32883 docs: add routing acknowledgement fallback`。
+- 10–90 所有 worktree 已使用 `--ff-only` 快进到 `8e32883`；Task 20 分支已改名为 `task/20-page-recognition`。
+- Task 10 仅保留原有 3 份 planning 修改，Git stash `00 pre-restart Task 10 planning backup` 仍在；未修改业务代码或正式数据。
+- 10–90 九个线程均已确认新基线、直达回执和单次重试规则；重启前准备完成。
 - 首次直达协议检查因 PowerShell 检查字符串方向写错而失败，并非文档内容缺失；修正检查条件后直达协议 `7/7` 通过。
 - 10–90 九个线程均已确认新协议；受保护路径已跟踪文件 `0`，`git diff --check` 通过。
 
