@@ -29,7 +29,7 @@
 - 已建立并统一命名：`Mur Design｜10 PPT/PDF 导入与项目数据`、`Mur Design｜20 页面识别与分类记忆`、`Mur Design｜30 图片资料库与素材识别`、`Mur Design｜40 模板学习与版式结构`、`Mur Design｜50 方案制作与智能搭配`、`Mur Design｜60 预览、导出与 PPT 交付`、`Mur Design｜70 大语言模型操作与长期记忆`、`Mur Design｜80 UI/UX 与设计系统`、`Mur Design｜90 性能与后台优化`。
 - 10、40、50、60、70、80、90 已从 `main` 基线建立独立分支并挂接任务 worktree；均已收到“先读取和规划，等待 00”边界指令。
 - Task 30 已从 main 迁移到独立 worktree，原有未提交修改已保留；main 当前干净，未发生正式数据或跨任务修改。
-- 00 是唯一允许提交、合并 main、迁移正式数据和发布的任务；夜间新任务不得自行提交或合并。
+- 00 负责跨任务集成、异常处理、正式数据迁移和阶段发布；普通单任务可按试运行 v1 自主提交、符合门禁时合并并直接交付，夜间新任务仍不得越界修改其他任务或正式数据。
 
 
 ## 2026-07-28 最高产品方向：精确识别后自动保存
@@ -74,3 +74,12 @@ node test_composition_export_ui.js
 node test_taxonomy_drag.js
 python -m py_compile server.py
 ```
+
+## 2026-07-29 子任务自主交付与 00 异常介入试运行 v1
+
+- 用户确认效率优先：错误接单任务一跳发送成功后立即退出，不等待目标回执、不接收完成摘要、不通知 00；发送失败最多重试一次。
+- 目标任务负责自己的实施、相关验证、scoped planning、提交、符合普通门禁时的 `--no-ff` 合并、目标冒烟和直接用户交付。
+- 普通门禁排除正式数据、迁移、依赖、公共接口、架构、受保护路径、并发冲突和 `main` 未包含的新提交；不满足时交给 00。
+- 00 只负责多任务分解、职责不清、合并/测试失败、公共契约、正式数据、回滚、阶段发布和用户明确要求的总控验收；复用已有证据，不默认重复全量测试。
+- 其他任务不因一次小改动自动同步，下一次接单前或阶段发布时按需同步；正式数据保护规则不变。
+- 试运行设计：[2026-07-29-exception-driven-task-delivery-design.md](docs/superpowers/specs/2026-07-29-exception-driven-task-delivery-design.md)；实施计划：[2026-07-29-exception-driven-task-delivery-plan.md](docs/superpowers/plans/2026-07-29-exception-driven-task-delivery-plan.md)。首次异常或累计 5 次自主交付后复盘并按用户反馈调整。
