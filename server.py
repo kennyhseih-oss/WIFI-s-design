@@ -2044,6 +2044,13 @@ def page_memory_similarity(memory: dict, features: dict) -> tuple[float, float]:
     return score, token_overlap
 
 
+def _is_manual_page_classification(slide: dict) -> bool:
+    if bool(slide.get("manual_classification")):
+        return True
+    classification = slide.get("classification") or {}
+    return str(classification.get("source") or "").strip() in {"manual", "manual-review"}
+
+
 def apply_page_classification_memory(library: dict, project: dict) -> int:
     memory = [item for item in library.get("classification_memory", []) if isinstance(item, dict)]
     if not memory:
@@ -2056,7 +2063,7 @@ def apply_page_classification_memory(library: dict, project: dict) -> int:
     target_slide_count = int(project.get("slide_count", 0) or len(project.get("slides", [])))
     applied = 0
     for slide in project.get("slides", []):
-        if slide.get("deleted") or slide.get("manual_classification"):
+        if slide.get("deleted") or _is_manual_page_classification(slide):
             continue
         slide_number = int(slide.get("number", 0) or 0)
         position_matches = []
@@ -2195,7 +2202,7 @@ def apply_controlled_page_naming(library: dict, project: dict) -> dict:
     result = {"memory": 0, "candidate": 0, "pending": 0}
     candidates: list[dict] = []
     for slide in project.get("slides", []):
-        if slide.get("deleted") or slide.get("manual_classification"):
+        if slide.get("deleted") or _is_manual_page_classification(slide):
             continue
         slide["classification_analysis"] = copy.deepcopy(slide.get("classification") or {})
         slide["classification"] = {"key": "unknown", "label": "待确认", "confidence": 0.0, "source": "controlled"}
@@ -2213,6 +2220,30 @@ def apply_controlled_page_naming(library: dict, project: dict) -> dict:
     for slide in candidates:
         if str((slide.get("classification") or {}).get("source") or "") == "memory":
             continue
+        analysis = slide.get("classification_analysis") or {}
+        analysis_label = str(analysis.get("label") or "").strip()
+        try:
+            analysis_confidence = float(analysis.get("confidence", 0) or 0)
+        except (TypeError, ValueError):
+            analysis_confidence = 0.0
+        if analysis_confidence >= 0.8 and analysis_label in approved_labels:
+            try:
+                page_name = validate_page_name(library, label=analysis_label)
+            except ValueError:
+                page_name = None
+            if page_name is not None:
+                slide["classification"] = {
+                    "key": "manual",
+                    "label": page_name["label"],
+                    "confidence": round(analysis_confidence, 2),
+                    "source": "memory-label",
+                    "prefix_id": page_name["prefix_id"],
+                    "prefix": page_name["prefix"],
+                    "suffix": page_name["suffix"],
+                }
+                slide["classification_memory_match"] = "analysis-label"
+                result["memory"] += 1
+                continue
         candidate = infer_page_name_candidate(library, slide)
         if candidate is None:
             result["pending"] += 1
@@ -2232,6 +2263,22 @@ def apply_controlled_page_naming(library: dict, project: dict) -> dict:
             continue
         slide["classification_candidate"] = candidate
         result["candidate"] += 1
+    return result
+
+
+def recognize_existing_project_page_names(library: dict, project: dict) -> dict:
+    """Re-evaluate imported page names without inventing prefixes or remembering candidates."""
+    skipped = 0
+    for slide in project.get("slides", []):
+        if slide.get("deleted") or _is_manual_page_classification(slide):
+            skipped += 1
+            continue
+        analysis = slide.get("classification_analysis")
+        if not isinstance(analysis, dict):
+            analysis = copy.deepcopy(slide.get("classification") or {})
+        slide["classification"] = copy.deepcopy(analysis)
+    result = apply_controlled_page_naming(library, project)
+    result["skipped"] = skipped
     return result
 
 
@@ -2257,7 +2304,7 @@ def apply_import_page_naming(library: dict, project: dict) -> dict:
     allowed_labels = _existing_import_page_labels(library)
     result = {"memory": 0, "pending": 0}
     for slide in project.get("slides", []):
-        if slide.get("deleted") or slide.get("manual_classification"):
+        if slide.get("deleted") or _is_manual_page_classification(slide):
             continue
         slide["classification_analysis"] = copy.deepcopy(slide.get("classification") or {})
         slide["classification"] = {
@@ -2273,7 +2320,7 @@ def apply_import_page_naming(library: dict, project: dict) -> dict:
 
     apply_page_classification_memory(library, project)
     for slide in project.get("slides", []):
-        if slide.get("deleted") or slide.get("manual_classification"):
+        if slide.get("deleted") or _is_manual_page_classification(slide):
             continue
         classification = slide.get("classification") or {}
         label = str(classification.get("label") or "").strip()
@@ -5170,6 +5217,19 @@ class AppHandler(BaseHTTPRequestHandler):
                 })
             except (ValueError, FileNotFoundError, RuntimeError, OSError) as error:
                 self.send_json({"error": f"生成 PPT 失败：{error}"}, 400)
+            return
+        page_name_recognition_match = re.fullmatch(r"/api/projects/([^/]+)/page-name-recognition", parsed.path)
+        if page_name_recognition_match:
+            project_id = page_name_recognition_match.group(1)
+            with LIBRARY_WRITE_LOCK:
+                library = read_library()
+                project = next((item for item in library.get("projects", []) if item.get("id") == project_id), None)
+                if project is None:
+                    self.send_json({"error": "没有找到方案"}, 404)
+                    return
+                result = recognize_existing_project_page_names(library, project)
+                write_library(library)
+            self.send_json({"project": project, "result": result})
             return
         if parsed.path == "/api/assets/save-classification":
             try:

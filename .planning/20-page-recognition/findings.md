@@ -178,3 +178,36 @@
 - `web/app.js` 的首轮命中共覆盖：2 条校验提示、3 个编辑控件提示/标签、管理弹窗及行说明、页面入口按钮、固定名称提示和重命名确认。
 - 修改后扫描整个 `web/`，`XXX|YYY` 命中为 0；没有其他网页文件遗留内部简称。
 - 仓库当前共有 5 个 Node 回归脚本；由于 `web/app.js` 是共享入口，本轮全部运行，而不只运行分页命名目标测试。
+
+## 2026-07-29 A332-CCD 导入前识别准备
+
+- 00 指定目标：`project_id=177dfe7f1f994464822c752d61f193d0`，当前 `storage=pending`、`assets=0`；本任务不读取该项目或任何正式 `workspace_data`。
+- Task 20 将复用正式库中已有 `page_name_prefixes`、`classification_memory` 和已保存页面名称；不会调用页面类型新增或重命名入口。
+- 初核受控路径：`apply_controlled_page_naming()` 先保留人工分类，再应用记忆；无法匹配则落为“待确认”，候选仅写入 `classification_candidate`，不成为正式分类或记忆。
+- 页面类型新增仅能通过人工管理函数 `create_page_name_prefix()` 及其 API 路径触发，不属于导入/受控识别路径。
+- 针对 PPT 导入，实际应走 `apply_import_page_naming()`：该函数仅接受已持久化的完整页面名称；即使页面类型已存在而细节类型为新值，仍会落为“待确认”。
+- 导入路径会跳过已人工分类或已删除页面；按页码复用仅在源、目标页数完全一致时发生，页数不一致不会强制继承。
+- 现有测试覆盖：导入复用已有完整名称、拒绝模型新名称和新细节名称、候选不转正式分类、人工页不覆盖，以及人工审核后才写入记忆。
+- 调用点确认：PPT 导入在 `server.py` 的导入处理流程中，于正式写库前调用 `apply_import_page_naming()`；该调用后才插入项目、合并素材与 `write_library()`。
+- 只读准备验证：`test_recognition_pipeline.py` 通过，31 项覆盖分页导入与分类记忆契约。
+
+## 2026-07-29 A332 已导入项目只读评估
+
+- 00 报告 A332 当前为 67 页：10 页已有页面类型、57 页待确认，`storage=pending`；本任务不读取项目内容或正式数据核验该计数。
+- `apply_controlled_page_naming()` 会重置非人工页面分类、清理既有候选并写入记忆命中或新候选；`apply_page_classification_memory()` 也会直接写入传入项目对象。因此二者不能直接对正式项目对象作为只读评估调用。
+- 两个函数在 `copy.deepcopy(library/project)` 的隔离副本上可以产生推演结果，但当前没有“项目分页命名 dry-run”服务端 API、CLI 或网页入口；不能把这种内部函数调用当作用户可用的现有能力。
+- 已有网页“补识别本页/整套识别”接口属于图片素材识别，不能用于重新评估页面类型、细节类型或分页记忆。
+- 调用点核对显示 `apply_controlled_page_naming()` 目前没有项目级生产调用；PPT 导入只调用严格的 `apply_import_page_naming()`，而图片识别 API 只排队素材识别任务。
+- 对 A332 的现有 10 页结果不可直接持久化调用 `apply_controlled_page_naming()`：该函数仅跳过 `manual_classification=True` 的页面，其他 `import-memory` 页面会先被重置为待确认，故不满足现有分类保护。
+- A332 当前 `storage=pending` 时，网页现有的整套/单页识别 API 还会以“只学习排版，不保存图片”拒绝；即使可调用，它也不生成分页名称候选。
+- 最小后续方案（需 00 立项）：新增受控的只读分页预览端点，内部只对深拷贝的库与目标项目运行候选推演，返回 `memory/candidate/pending` 统计及逐页建议，禁止 `write_library()`；前端将结果作为临时预览展示，只有用户逐页人工保存才复用既有保存 API 和记忆写入。该方案涉及 Task 20 与 Task 80，须由 00 协调。
+
+## 2026-07-29 已导入项目页面类型识别实施
+
+- 用户已确认新增功能，按钮文案固定为“识别页面类型”。
+- 后端需要专用项目级分页识别入口，不能复用 `/recognize/local|cloud` 图片素材接口，也不能检查/依赖 `storage_mode`。
+- 实施函数必须从导入时保留的 `classification_analysis` 读取初始识别依据，避免把已有 `import-controlled` 待确认值当作新的模型分析。
+- 正式写入仅限已有 `classification_memory` 或已持久化完整名称命中的页面；候选保持 `review_state=pending`，不会成为正式分类或分类记忆。
+- 需要跳过 `manual_classification=True` 与 `deleted=True` 页面；普通 `import-memory` 页面允许重新按当前记忆推演。
+- 已实现高置信完整分析标签直通既有记忆：当 `classification_analysis.label` 已存在于 `classification_memory` 且置信度至少 0.8 时，验证完整名称后写入 `memory-label`；否则才尝试生成待审核候选。
+- 最终实现保留人工/删除页、复用既有前缀和记忆、候选不写记忆、独立于图片识别和 storage mode；按钮在同一项目内防重复并显示进行中/完成/失败状态。

@@ -35,6 +35,7 @@ const state = {
   selectedFile: null,
   activeProjectId: null,
   activeJobId: null,
+  pageNameRecognition: { projectId: null, status: "idle", error: "", result: null },
   recognitionBatchSize: 10,
   recognitionPendingOnly: true,
   selectedAssetIds: new Set(),
@@ -569,6 +570,9 @@ function openProject(projectId) {
   const storedSlides = (project.slides || []).filter((slide) => !slide.deleted);
   const displaySlides = [...(project.slides || [])].sort((left, right) => Number(left.number) - Number(right.number));
   const deletedSlideCount = displaySlides.filter((slide) => slide.deleted).length;
+  const pageNameRecognitionState = state.pageNameRecognition.projectId === projectId ? state.pageNameRecognition.status : "idle";
+  const pageNameRecognitionLabel = pageNameRecognitionState === "running" ? "正在识别页面类型…" : pageNameRecognitionState === "completed" ? "识别完成" : pageNameRecognitionState === "failed" ? "识别失败，重试" : "识别页面类型";
+  const pageNameRecognitionBusy = pageNameRecognitionState === "running";
   const templateRecognition = project.template_recognition || {};
   const templateRecognitionDone = templateRecognition.status === "completed";
   const recognitionSection = mode === "assets" ? `<section class="recognition-section">
@@ -608,13 +612,14 @@ function openProject(projectId) {
   $("#projectList").innerHTML = `<div class="project-storage-page"><div class="detail-toolbar"><button id="backToProjects" class="ghost-button" type="button">← 返回方案储存</button><span>${escapeHtml(project.style || "未指定风格")} · ${project.slide_count || 0} 个页面 · ${project.asset_count || 0} 张可用图片</span></div>
     ${storageModeSectionHtml(project)}
     ${recognitionSection}
-    <div class="stored-pages-heading"><div><span class="section-kicker">已储存页面</span><h3>原方案页面</h3></div><div class="stored-pages-heading-actions">${deletedSlideCount ? `<span class="deleted-page-summary">已删除 ${deletedSlideCount} 页，可在原位置恢复</span>` : ""}<button id="managePagePrefixes" class="ghost-button" type="button">管理页面类型</button></div></div>
+    <div class="stored-pages-heading"><div><span class="section-kicker">已储存页面</span><h3>原方案页面</h3></div><div class="stored-pages-heading-actions">${deletedSlideCount ? `<span class="deleted-page-summary">已删除 ${deletedSlideCount} 页，可在原位置恢复</span>` : ""}<button id="recognizePageNames" class="ghost-button" type="button" aria-busy="${pageNameRecognitionBusy ? "true" : "false"}" ${pageNameRecognitionBusy ? "disabled" : ""}>${pageNameRecognitionLabel}</button><button id="managePagePrefixes" class="ghost-button" type="button">管理页面类型</button></div></div>
     <div class="slide-list">${displaySlides.map((slide) => `<article class="slide-card ${slide.deleted ? "is-deleted" : ""}" data-slide-card="${slide.number}" tabindex="-1">
       <div class="slide-preview">${slide.preview_url ? `<img src="${slide.preview_url}" alt="第 ${slide.number} 页预览">` : `<span>第 ${slide.number} 页</span>`}${slide.deleted ? `<span class="deleted-page-badge">已删除</span>` : ""}</div>
       <div class="slide-info"><div class="slide-number">第 ${slide.number} 页</div>${slide.deleted ? `<div class="classification-pill">${escapeHtml(slide.classification?.label || "待确认")} <span>${pageNameStatus(slide)}</span></div><div class="slide-deleted-note">页面仍保留原页码；恢复页面不会恢复已排除图片。</div>` : pageNameControlsHtml(project, slide)}<p>${escapeHtml(slide.text || "未提取到文字")}</p><div class="slide-meta">图片 ${slide.image_count || 0} 张</div><div class="slide-actions">${slide.deleted ? `<button class="restore-slide-page" data-project="${project.id}" data-slide="${slide.number}" type="button">恢复页面</button>` : `<button class="slide-edit" data-project="${project.id}" data-slide="${slide.number}" type="button">查看页面与图片</button><button class="slide-recognize" data-project="${project.id}" data-slide="${slide.number}" type="button">补识别本页</button><button class="delete-slide-page" data-project="${project.id}" data-slide="${slide.number}" type="button">删除页面</button>`}</div></div>
     </article>`).join("")}</div></div>`;
 
   $("#backToProjects").addEventListener("click", () => switchView("overview"));
+  $("#recognizePageNames").addEventListener("click", recognizeProjectPageNames);
   $("#managePagePrefixes").addEventListener("click", openPagePrefixManager);
   $$('[data-storage-mode]').forEach((button) => button.addEventListener("click", () => chooseStorageMode(button.dataset.storageMode)));
   $$(".slide-edit").forEach((button) => button.addEventListener("click", () => openSlideEditor(button.dataset.project, Number(button.dataset.slide))));
@@ -683,6 +688,33 @@ async function startTemplateRecognition() {
   } catch (error) {
     setStatus(error.message, "error");
     button.disabled = false;
+  }
+}
+
+async function recognizeProjectPageNames() {
+  const projectId = state.activeProjectId;
+  const button = $("#recognizePageNames");
+  if (!projectId || !button || (state.pageNameRecognition.projectId === projectId && state.pageNameRecognition.status === "running")) return;
+  state.pageNameRecognition = { projectId, status: "running", error: "", result: null };
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  button.textContent = "正在识别页面类型…";
+  setStatus("正在识别页面类型", "");
+  try {
+    const response = await fetch(`/api/projects/${projectId}/page-name-recognition`, { method: "POST" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "页面类型识别失败");
+    await loadLibrary(false);
+    state.pageNameRecognition = { projectId, status: "completed", error: "", result: data.result || null };
+    openProject(projectId);
+    const result = data.result || {};
+    setStatus(`页面类型识别完成：复用 ${result.memory || 0} 页，${result.pending || 0} 页待确认`, "success");
+  } catch (error) {
+    state.pageNameRecognition = { projectId, status: "failed", error: error.message, result: null };
+    button.disabled = false;
+    button.setAttribute("aria-busy", "false");
+    button.textContent = "识别失败，重试";
+    setStatus(error.message, "error");
   }
 }
 

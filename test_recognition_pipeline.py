@@ -31,6 +31,12 @@ def apply_import_page_naming(library, project):
     return server.apply_import_page_naming(library, project)
 
 
+def recognize_existing_project_page_names(library, project):
+    if not hasattr(server, "recognize_existing_project_page_names"):
+        raise AssertionError("recognize_existing_project_page_names is not implemented")
+    return server.recognize_existing_project_page_names(library, project)
+
+
 def controlled_candidate_fixture():
     library = {
         "classification_memory": [],
@@ -278,6 +284,85 @@ class RecognitionPipelineTests(unittest.TestCase):
         self.assertEqual(result, {"memory": 0, "pending": 1})
         self.assertEqual(slide["classification"]["label"], "待确认")
         self.assertNotIn("classification_candidate", slide)
+
+    def test_existing_project_page_recognition_reuses_existing_names_and_preserves_user_pages(self):
+        library = {
+            "page_name_prefixes": [
+                {"id": "story", "name": "故事线", "allow_without_suffix": False},
+                {"id": "accessory-analysis", "name": "饰品分析", "allow_without_suffix": False},
+            ],
+            "projects": [{"id": "source", "slide_count": 2, "slides": []}],
+            "classification_memory": [{
+                "id": "source:1",
+                "project_id": "source",
+                "slide_number": 1,
+                "key": "manual",
+                "label": "故事线-主题",
+                "prefix_id": "story",
+                "suffix": "主题",
+                "features": {"style": "现代", "text_tokens": ["故事线", "主题"], "image_count": 2, "layout_kinds": []},
+            }],
+            "assets": [],
+        }
+        project = {
+            "id": "existing",
+            "slide_count": 5,
+            "style": "现代",
+            "slides": [
+                {
+                    "number": 1,
+                    "text": "故事线 主题",
+                    "image_count": 2,
+                    "classification": {"key": "unknown", "label": "待确认", "source": "import-controlled"},
+                    "classification_analysis": {"key": "story", "label": "故事线-主题", "confidence": 0.95},
+                },
+                {
+                    "number": 2,
+                    "text": "客厅 饰品分析",
+                    "image_count": 4,
+                    "classification": {"key": "unknown", "label": "待确认", "source": "import-controlled"},
+                    "classification_analysis": {"key": "accessory", "label": "饰品分析页", "confidence": 0.92},
+                },
+                {
+                    "number": 3,
+                    "text": "普通图片",
+                    "image_count": 1,
+                    "classification": {"key": "unknown", "label": "待确认", "source": "import-controlled"},
+                    "classification_analysis": {"key": "unknown", "label": "其他", "confidence": 0.98},
+                },
+                {
+                    "number": 4,
+                    "text": "人工修改",
+                    "image_count": 1,
+                    "manual_classification": True,
+                    "classification": {"key": "manual", "label": "故事线-主题", "source": "manual", "confidence": 1.0},
+                },
+                {
+                    "number": 5,
+                    "deleted": True,
+                    "text": "已删除页面",
+                    "classification": {"key": "manual", "label": "故事线-主题", "source": "manual", "confidence": 1.0},
+                },
+            ],
+        }
+        memory_before = copy.deepcopy(library["classification_memory"])
+        prefixes_before = copy.deepcopy(library["page_name_prefixes"])
+
+        result = recognize_existing_project_page_names(library, project)
+
+        slides = project["slides"]
+        self.assertEqual(result, {"memory": 1, "candidate": 1, "pending": 1, "skipped": 2})
+        self.assertEqual(slides[0]["classification"]["label"], "故事线-主题")
+        self.assertEqual(slides[0]["classification"]["source"], "memory-label")
+        self.assertEqual(slides[1]["classification"]["label"], "待确认")
+        self.assertEqual(slides[1]["classification_candidate"]["label"], "饰品分析-客厅")
+        self.assertEqual(slides[1]["classification_candidate"]["review_state"], "pending")
+        self.assertEqual(slides[2]["classification"]["label"], "待确认")
+        self.assertNotIn("classification_candidate", slides[2])
+        self.assertEqual(slides[3]["classification"]["label"], "故事线-主题")
+        self.assertEqual(slides[4]["classification"]["label"], "故事线-主题")
+        self.assertEqual(library["classification_memory"], memory_before)
+        self.assertEqual(library["page_name_prefixes"], prefixes_before)
 
     def test_precise_unmatched_page_creates_candidate_without_formal_classification(self):
         library = {
