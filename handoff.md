@@ -109,3 +109,12 @@ python -m py_compile server.py
 - 00 只负责多任务分解、职责不清、合并/测试失败、公共契约、正式数据、回滚、阶段发布和用户明确要求的总控验收；复用已有证据，不默认重复全量测试。
 - 其他任务不因一次小改动自动同步，下一次接单前或阶段发布时按需同步；正式数据保护规则不变。
 - 试运行设计：[2026-07-29-exception-driven-task-delivery-design.md](docs/superpowers/specs/2026-07-29-exception-driven-task-delivery-design.md)；实施计划：[2026-07-29-exception-driven-task-delivery-plan.md](docs/superpowers/plans/2026-07-29-exception-driven-task-delivery-plan.md)。首次异常或累计 5 次自主交付后复盘并按用户反馈调整。
+
+## 2026-07-29 可见任务线程治理补充 v2
+
+- 用户确认多任务必须在侧边栏可见并行运行；00 负责公布任务清单、职责、文件边界、状态和统一发布条件。
+- 侧边栏可见任务线程与 Git worktree 分开管理：线程负责用户观察，worktree 只负责代码隔离，内部代理或 worktree 活动不得冒充可见线程。
+- 多任务中的独立任务必须并行启动并各自在自己的可见线程中直接交付；错误来源任务转交成功后立即退出，不等待回执、不接收完成摘要、不继续参与。
+- 普通单任务仍由目标子任务端到端完成；00 不重复验收。只有跨任务、冲突、公共契约、正式数据、失败、回滚、阶段发布或用户明确要求总控时，00 才介入。
+- 全部可见任务完成后，00 统一合并、备份、重启和联合冒烟，并在主窗口一次性发布结果。若缺少可见线程，必须如实说明，不能以内部调用替代。
+- 本轮只修改 `docs/multi-task-development-governance.md`、`docs/codex-task-setup-guide.md`、`handoff.md`、根规划记录和发现记录；没有创建新用户线程，没有修改业务代码、正式 `workspace_data`、服务配置或依赖。
