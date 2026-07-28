@@ -25,3 +25,4 @@
 - 现有截图素材是 `stored-shape` PNG，RGB 三通道全黑、透明度最高约 95-112，且 `slide_area` 很小；旧规则只看分类字段所以漏掉。
 - 新规则要求 `filled_shape_asset`、`slide_area <= 0.06`、RGB 最大值不超过 8、alpha 最大值不超过 180、平均透明度/最大透明度不超过 0.2；不满足则保留待确认。
 - 文字/阴影素材标记 `excluded=true`、`classification_source=content-rule` 并保留文件；`manual`、`manual-review`、`manual-delete`、`manual-page-delete` 不被覆盖。
+- 连续单组件的大块阴影会被拒绝为文字；只有多个独立字形，或很小的单字，才会命中。

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 import server
 from server import (
@@ -370,7 +370,9 @@ class ImageLibraryMaterialRecognitionTests(unittest.TestCase):
     def test_transparent_black_shape_render_is_marked_non_material(self):
         path = server.ASSETS_DIR / "text-render.png"
         image = Image.new("RGBA", (320, 96), (0, 0, 0, 0))
-        image.putpixel((80, 42), (0, 0, 0, 110))
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((50, 36, 80, 60), fill=(0, 0, 0, 110))
+        draw.rectangle((120, 36, 150, 60), fill=(0, 0, 0, 110))
         image.save(path)
 
         self.assertTrue(is_non_material_text_asset({
@@ -390,10 +392,24 @@ class ImageLibraryMaterialRecognitionTests(unittest.TestCase):
             "slide_area": 0.01,
         }, image_path=path))
 
+    def test_single_continuous_black_shadow_is_not_marked_as_text(self):
+        path = server.ASSETS_DIR / "shadow-render.png"
+        image = Image.new("RGBA", (320, 96), (0, 0, 0, 0))
+        ImageDraw.Draw(image).ellipse((20, 20, 300, 76), fill=(0, 0, 0, 102))
+        image.save(path)
+
+        self.assertFalse(is_non_material_text_asset({
+            "filled_shape_asset": True,
+            "filename": path.name,
+            "slide_area": 0.01,
+        }, image_path=path))
+
     def test_migration_excludes_transparent_black_shape_and_keeps_deleted_state(self):
         path = server.ASSETS_DIR / "existing-text-render.png"
         image = Image.new("RGBA", (320, 96), (0, 0, 0, 0))
-        image.putpixel((100, 42), (0, 0, 0, 110))
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((50, 36, 80, 60), fill=(0, 0, 0, 110))
+        draw.rectangle((120, 36, 150, 60), fill=(0, 0, 0, 110))
         image.save(path)
         text_asset = {
             "id": "existing-transparent-text",

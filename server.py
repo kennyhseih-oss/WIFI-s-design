@@ -193,13 +193,47 @@ def _is_transparent_black_text_render(asset: dict, image_path: Path | None = Non
         from PIL import Image, ImageStat
 
         with Image.open(image_path) as source:
-            red, green, blue, alpha = source.convert("RGBA").getextrema()
+            rgba = source.convert("RGBA")
+            red, green, blue, alpha = rgba.getextrema()
             if max(red[1], green[1], blue[1]) > 8 or not 0 < alpha[1] <= 180:
                 return False
-            opacity_ratio = ImageStat.Stat(source.convert("RGBA").getchannel("A")).mean[0] / alpha[1]
+            alpha_channel = rgba.getchannel("A")
+            opacity_ratio = ImageStat.Stat(alpha_channel).mean[0] / alpha[1]
+            width, height = rgba.size
+            small_width = max(1, min(128, width))
+            small_height = max(1, min(128, height))
+            mask = alpha_channel.resize((small_width, small_height), Image.Resampling.BILINEAR).point(
+                lambda value: 255 if value > 12 else 0
+            )
+            pixels = mask.tobytes()
+            visited = bytearray(len(pixels))
+            components = 0
+            for index, value in enumerate(pixels):
+                if not value or visited[index]:
+                    continue
+                components += 1
+                stack = [index]
+                visited[index] = 1
+                while stack:
+                    current = stack.pop()
+                    y, x = divmod(current, small_width)
+                    for dy in (-1, 0, 1):
+                        for dx in (-1, 0, 1):
+                            if not dx and not dy:
+                                continue
+                            ny, nx = y + dy, x + dx
+                            if 0 <= ny < small_height and 0 <= nx < small_width:
+                                neighbor = ny * small_width + nx
+                                if pixels[neighbor] and not visited[neighbor]:
+                                    visited[neighbor] = 1
+                                    stack.append(neighbor)
     except (OSError, ValueError, ZeroDivisionError):
         return False
-    return opacity_ratio <= 0.2
+    if opacity_ratio > 0.2:
+        return False
+    if components >= 2:
+        return True
+    return width <= 220 and height <= 220 and opacity_ratio <= 0.1
 
 
 def is_non_material_text_asset(
