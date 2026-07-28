@@ -2150,6 +2150,67 @@ def apply_controlled_page_naming(library: dict, project: dict) -> dict:
     return result
 
 
+def _existing_import_page_labels(library: dict) -> set[str]:
+    """Return only page labels already persisted in the library."""
+    labels: set[str] = set()
+    for item in library.get("classification_memory", []):
+        if isinstance(item, dict):
+            label = str(item.get("label") or "").strip()
+            if label and label not in PAGE_NAME_RESERVED_VALUES:
+                labels.add(label)
+    for project in library.get("projects", []):
+        for slide in project.get("slides", []):
+            classification = slide.get("classification") or {}
+            label = str(classification.get("label") or "").strip()
+            if label and label not in PAGE_NAME_RESERVED_VALUES:
+                labels.add(label)
+    return labels
+
+
+def apply_import_page_naming(library: dict, project: dict) -> dict:
+    """Reuse persisted full page labels; never invent a label during import."""
+    allowed_labels = _existing_import_page_labels(library)
+    result = {"memory": 0, "pending": 0}
+    for slide in project.get("slides", []):
+        if slide.get("deleted") or slide.get("manual_classification"):
+            continue
+        slide["classification_analysis"] = copy.deepcopy(slide.get("classification") or {})
+        slide["classification"] = {
+            "key": "unknown",
+            "label": "待确认",
+            "confidence": 0.0,
+            "source": "import-controlled",
+        }
+        slide.pop("classification_candidate", None)
+        slide.pop("classification_memory_id", None)
+        slide.pop("classification_memory_match", None)
+        slide.pop("classification_reason", None)
+
+    apply_page_classification_memory(library, project)
+    for slide in project.get("slides", []):
+        if slide.get("deleted") or slide.get("manual_classification"):
+            continue
+        classification = slide.get("classification") or {}
+        label = str(classification.get("label") or "").strip()
+        if classification.get("source") == "memory" and label in allowed_labels:
+            classification["source"] = "import-memory"
+            slide["classification"] = classification
+            result["memory"] += 1
+            continue
+        slide["classification"] = {
+            "key": "unknown",
+            "label": "待确认",
+            "confidence": 0.0,
+            "source": "import-controlled",
+        }
+        slide["classification_reason"] = "未匹配现有分页名称"
+        slide.pop("classification_candidate", None)
+        slide.pop("classification_memory_id", None)
+        slide.pop("classification_memory_match", None)
+        result["pending"] += 1
+    return result
+
+
 def save_manual_page_name(library: dict, project: dict, slide: dict, payload: dict) -> dict:
     page_name = validate_page_name(
         library,
@@ -3447,6 +3508,22 @@ def process_file(path: Path, project_id: str, style: str) -> dict:
         },
         "template_profile": template_profile,
     }
+
+
+MAX_UPLOAD_BYTES = 400 * 1024 * 1024
+
+
+def validate_upload_size(content_length: int) -> None:
+    if int(content_length or 0) > MAX_UPLOAD_BYTES:
+        raise ValueError("单个文件不能超过 400 MB")
+
+
+def cleanup_upload_artifacts(paths: list[Path] | tuple[Path, ...]) -> None:
+    for path in paths:
+        try:
+            Path(path).unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def normalized_storage_mode(project: dict, project_assets: list[dict] | None = None) -> str:
@@ -5641,8 +5718,10 @@ class AppHandler(BaseHTTPRequestHandler):
                 self.send_json({"error": "识别任务运行期间不能导入新方案"}, 409)
                 return
             content_length = int(self.headers.get("Content-Length", "0"))
-            if content_length > 400 * 1024 * 1024:
-                self.send_json({"error": "单个文件不能超过 400 MB"}, 413)
+            try:
+                validate_upload_size(content_length)
+            except ValueError as error:
+                self.send_json({"error": str(error)}, 413)
                 return
             fields, files = parse_multipart(self.headers.get("Content-Type", ""), self.rfile.read(content_length))
             if "file" not in files:
@@ -5658,9 +5737,15 @@ class AppHandler(BaseHTTPRequestHandler):
             project_id = uuid.uuid4().hex
             saved_name = f"{project_id}_{original_name}"
             original_path = ORIGINALS_DIR / saved_name
-            original_path.write_bytes(bytes(file_item["data"]))
-            result = process_file(original_path, project_id, style)
-            project = {
+            created_artifacts: list[Path] = [original_path]
+            before_assets = set(ASSETS_DIR.glob("*")) if ASSETS_DIR.exists() else set()
+            before_previews = set(PREVIEWS_DIR.glob("*")) if PREVIEWS_DIR.exists() else set()
+            try:
+                original_path.write_bytes(bytes(file_item["data"]))
+                result = process_file(original_path, project_id, style)
+                created_artifacts.extend(path for path in ASSETS_DIR.glob("*") if path not in before_assets)
+                created_artifacts.extend(path for path in PREVIEWS_DIR.glob("*") if path not in before_previews)
+                project = {
                 "id": project_id,
                 "name": original_name,
                 "created_at": now_iso(),
@@ -5684,14 +5769,19 @@ class AppHandler(BaseHTTPRequestHandler):
                 "style_profile": result["style_profile"],
                 "template_profile": result.get("template_profile", build_template_profile({"slides": result["slides"], "source_url": saved_name})),
                 "slides": result["slides"],
-            }
-            library = read_library()
-            apply_controlled_page_naming(library, project)
-            library["projects"].insert(0, project)
-            library["assets"] = result["assets"] + library.get("assets", [])
-            deduplicate_library_assets(library)
-            write_library(library)
-            self.send_json({"project": project, "assets": result["assets"]})
+                }
+                library = read_library()
+                apply_import_page_naming(library, project)
+                library["projects"].insert(0, project)
+                library["assets"] = result["assets"] + library.get("assets", [])
+                deduplicate_library_assets(library)
+                write_library(library)
+                self.send_json({"project": project, "assets": result["assets"]})
+            except Exception:
+                created_artifacts.extend(path for path in ASSETS_DIR.glob("*") if path not in before_assets)
+                created_artifacts.extend(path for path in PREVIEWS_DIR.glob("*") if path not in before_previews)
+                cleanup_upload_artifacts(created_artifacts)
+                raise
         except Exception as error:
             traceback.print_exc()
             self.send_json({"error": f"处理失败：{error}"}, 500)
