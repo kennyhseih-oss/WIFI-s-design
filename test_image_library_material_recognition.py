@@ -7,11 +7,18 @@ from pathlib import Path
 import server
 from server import (
     apply_recognition_result,
+    apply_non_material_asset_policy,
+    eligible_asset_page_numbers,
     fallback_vision_result,
+    is_non_material_text_asset,
     is_manual_saved_asset,
     normalize_vision_result,
+    page_role_allows_asset_storage,
+    prune_asset_page_numbers_for_roles,
+    recognition_candidates,
     remember_manual_asset_classification,
     remembered_asset_result,
+    set_project_storage_mode,
 )
 
 
@@ -285,6 +292,149 @@ class ImageLibraryMaterialRecognitionTests(unittest.TestCase):
         self.assertEqual(migrated_delete["object_type"], manual_delete_asset["object_type"])
         self.assertEqual(migrated_delete["classification_source"], "manual-delete")
         self.assertTrue(migrated_delete["excluded"])
+
+    def test_text_shadow_category_is_marked_non_material(self):
+        self.assertTrue(is_non_material_text_asset({
+            "category": "文字/版式元素",
+            "object_type": "装饰文字",
+        }))
+
+    def test_text_shadow_shape_name_is_marked_non_material(self):
+        self.assertTrue(is_non_material_text_asset({
+            "filled_shape_asset": True,
+            "source_shape_name": "Text Shadow Accent",
+        }))
+
+    def test_real_product_picture_is_not_marked_non_material(self):
+        self.assertFalse(is_non_material_text_asset({
+            "category": "家具",
+            "object_type": "床",
+            "source_shape_name": "Rectangle 12",
+            "filled_shape_asset": True,
+        }))
+
+    def test_non_material_policy_keeps_asset_for_source_view_but_excludes_it(self):
+        asset = {
+            "id": "shadow-asset",
+            "filename": "shadow-asset.png",
+            "category": "待确认",
+            "object_type": "",
+            "excluded": False,
+            "review_state": "pending",
+            "recognition_draft": {"category": "文字/版式元素", "object_type": "装饰文字"},
+        }
+
+        changed = apply_non_material_asset_policy(asset)
+
+        self.assertTrue(changed)
+        self.assertTrue(asset["excluded"])
+        self.assertEqual(asset["classification_source"], "content-rule")
+        self.assertEqual(asset["category"], "文字/版式元素")
+        self.assertNotIn("recognition_draft", asset)
+        self.assertNotIn("review_state", asset)
+        self.assertEqual(asset["filename"], "shadow-asset.png")
+
+    def test_recognition_result_for_text_shadow_is_excluded_without_review_prompt(self):
+        asset = {
+            "id": "shadow-result",
+            "filename": "shadow-result.png",
+            "category": "待确认",
+            "excluded": False,
+        }
+
+        changed = apply_recognition_result(asset, {
+            "category": "文字/版式元素",
+            "subcategory": "装饰文字",
+            "object_type": "装饰文字",
+            "page_types": [],
+            "confidence": 0.91,
+            "reason": "图片内容是字体阴影",
+        }, "local")
+
+        self.assertTrue(changed)
+        self.assertTrue(asset["excluded"])
+        self.assertNotIn("recognition_draft", asset)
+        self.assertNotIn("review_state", asset)
+
+    def test_only_named_and_effect_pages_are_confirmed_storage_pages(self):
+        project = {
+            "slides": [
+                {"number": 1, "classification": {"key": "cover", "label": "封面"}},
+                {"number": 2, "classification": {"key": "render", "label": "效果图页"}},
+                {"number": 3, "classification": {"key": "manual", "label": "软装方案拼贴-客厅", "suffix": "客厅"}},
+                {"number": 4, "classification": {"key": "plan", "label": "平面分析"}},
+                {"number": 5, "classification": {"key": "unknown", "label": "待确认"}},
+            ],
+        }
+
+        self.assertFalse(page_role_allows_asset_storage(project["slides"][0]))
+        self.assertTrue(page_role_allows_asset_storage(project["slides"][1]))
+        self.assertEqual(eligible_asset_page_numbers(project, [1, 2, 3, 4, 5]), [2, 3, 5])
+
+    def test_page_role_pruning_removes_cover_and_project_info_after_classification(self):
+        project = {
+            "asset_page_numbers": [1, 2, 3, 4],
+            "slides": [
+                {"number": 1, "classification": {"key": "cover", "label": "封面"}},
+                {"number": 2, "classification": {"key": "render", "label": "效果图页"}},
+                {"number": 3, "classification": {"key": "manual", "label": "软装方案拼贴-客厅", "suffix": "客厅"}},
+                {"number": 4, "classification": {"key": "plan", "label": "平面分析"}},
+            ],
+        }
+
+        changed = prune_asset_page_numbers_for_roles(project)
+
+        self.assertTrue(changed)
+        self.assertEqual(project["asset_page_numbers"], [2, 3])
+
+    def test_asset_storage_mode_applies_page_role_filter(self):
+        project = {
+            "id": "project",
+            "storage_mode": "pending",
+            "slides": [
+                {"number": 1, "classification": {"key": "cover", "label": "封面"}},
+                {"number": 2, "classification": {"key": "render", "label": "效果图页"}},
+                {"number": 3, "classification": {"key": "manual", "label": "软装方案拼贴-客厅", "suffix": "客厅"}},
+                {"number": 4, "classification": {"key": "plan", "label": "平面分析"}},
+            ],
+        }
+        library = {
+            "projects": [project],
+            "assets": [
+                {"id": "cover", "project_id": "project", "source_page": 1, "category": "待确认", "excluded": False},
+                {"id": "effect", "project_id": "project", "source_page": 2, "category": "待确认", "excluded": False},
+                {"id": "named", "project_id": "project", "source_page": 3, "category": "待确认", "excluded": False},
+                {"id": "plan", "project_id": "project", "source_page": 4, "category": "待确认", "excluded": False},
+            ],
+        }
+
+        set_project_storage_mode(library, project, "assets")
+
+        self.assertEqual(project["asset_page_numbers"], [2, 3])
+
+    def test_recognition_candidates_skip_project_info_pages(self):
+        project = {
+            "id": "project",
+            "assets_saved": True,
+            "asset_page_numbers": [1, 2, 3],
+            "slides": [
+                {"number": 1, "classification": {"key": "plan", "label": "平面分析"}},
+                {"number": 2, "classification": {"key": "render", "label": "效果图页"}},
+                {"number": 3, "classification": {"key": "manual", "label": "软装方案拼贴-客厅", "suffix": "客厅"}},
+            ],
+        }
+        library = {
+            "projects": [project],
+            "assets": [
+                {"id": "info", "project_id": "project", "source_page": 1, "category": "待确认", "excluded": False},
+                {"id": "effect", "project_id": "project", "source_page": 2, "category": "待确认", "excluded": False},
+                {"id": "named", "project_id": "project", "source_page": 3, "category": "待确认", "excluded": False},
+            ],
+        }
+
+        candidates = recognition_candidates(library, project)
+
+        self.assertEqual({asset["id"] for asset in candidates}, {"effect", "named"})
 
 
 if __name__ == "__main__":

@@ -174,6 +174,48 @@ def page_classification_role(slide_or_classification: dict | None) -> str:
     return "project-info"
 
 
+TEXT_ASSET_CATEGORY = "文字/版式元素"
+TEXT_ASSET_OBJECT_TYPES = {"标题文字", "装饰文字", "版式装饰", "其他版式元素"}
+TEXT_ASSET_MARKERS = ("text", "font", "shadow", "glow", "文字", "字体", "阴影", "字影")
+
+
+def is_non_material_text_asset(asset: dict | None, result: dict | None = None) -> bool:
+    """Identify text/shadow renders that should never become reusable materials."""
+    value = asset if isinstance(asset, dict) else {}
+    candidate = result if isinstance(result, dict) else value.get("recognition_draft")
+    candidate = candidate if isinstance(candidate, dict) else value
+    category = canonical_category(str(candidate.get("category") or value.get("category") or "").strip())
+    object_type = str(candidate.get("object_type") or value.get("object_type") or "").strip()
+    if category == TEXT_ASSET_CATEGORY or object_type in TEXT_ASSET_OBJECT_TYPES:
+        return True
+    if str(value.get("content_kind") or "").strip().lower() in {"text", "text-overlay", "text-shadow", "decorative-text"}:
+        return True
+    shape_name = str(value.get("source_shape_name") or "").strip().lower()
+    if value.get("filled_shape_asset") and any(marker in shape_name for marker in TEXT_ASSET_MARKERS):
+        return True
+    return False
+
+
+def apply_non_material_asset_policy(asset: dict, result: dict | None = None) -> bool:
+    """Exclude text/shadow assets while retaining the original file and record."""
+    if not is_non_material_text_asset(asset, result):
+        return False
+    asset.update({
+        "category": TEXT_ASSET_CATEGORY,
+        "subcategory": "装饰文字",
+        "object_type": "装饰文字",
+        "page_types": [],
+        "category_confidence": max(0.95, float((result or {}).get("confidence", 0) or 0)),
+        "classification_source": "content-rule",
+        "classification_reason": "字体或文字阴影没有方案制作价值，保留原图但不进入可用素材",
+        "classified_at": now_iso(),
+        "excluded": True,
+    })
+    asset.pop("recognition_draft", None)
+    asset.pop("review_state", None)
+    return True
+
+
 def build_page_type_catalog(library: dict | None = None) -> list[tuple[str, str]]:
     library = library if isinstance(library, dict) else {}
     labels: list[str] = []
@@ -3269,6 +3311,8 @@ def save_pptx_filled_shape_asset(shape, preview_path: Path | None, path: Path, p
         "source_shape_key": f"slide-{slide_index}-shape-{int(getattr(shape, 'shape_id', 0) or 0)}",
         "source_shape_name": str(getattr(shape, "name", "装饰图片") or "装饰图片")[:120],
     }
+    if getattr(shape, "has_text_frame", False) and str(getattr(shape, "text", "") or "").strip():
+        asset["content_kind"] = "text-overlay"
     return asset, destination
 
 
@@ -3859,6 +3903,34 @@ def normalize_project_slide_numbers(project: dict, raw_numbers: object) -> list[
     return numbers
 
 
+def page_role_allows_asset_storage(slide: dict | None) -> bool:
+    """Only named material pages and effect pages contribute reusable assets."""
+    return page_classification_role(slide) not in {"cover", "project-info"}
+
+
+def eligible_asset_page_numbers(project: dict, numbers: list[int] | None = None) -> list[int]:
+    slides = [slide for slide in project.get("slides", []) if isinstance(slide, dict) and not slide.get("deleted")]
+    valid = {int(slide.get("number", 0) or 0) for slide in slides if int(slide.get("number", 0) or 0) > 0}
+    selected = valid if numbers is None else {int(number) for number in numbers if str(number).isdigit() and int(number) in valid}
+    return sorted(
+        number
+        for number in selected
+        if page_role_allows_asset_storage(next((slide for slide in slides if int(slide.get("number", 0) or 0) == number), None))
+    )
+
+
+def prune_asset_page_numbers_for_roles(project: dict) -> bool:
+    current = project.get("asset_page_numbers")
+    if not isinstance(current, list):
+        return False
+    filtered = eligible_asset_page_numbers(project, current)
+    normalized_current = sorted({int(number) for number in current if str(number).isdigit()})
+    if filtered == normalized_current:
+        return False
+    project["asset_page_numbers"] = filtered
+    return True
+
+
 def set_project_storage_mode(library: dict, project: dict, mode: str, slide_numbers: object = None) -> list[dict]:
     if mode not in {"assets", "template"}:
         raise ValueError("储存方式只能选择学习模板或保存图片并分类")
@@ -3897,10 +3969,11 @@ def set_project_storage_mode(library: dict, project: dict, mode: str, slide_numb
         assets = restore_project_assets(library, project)
     else:
         assets = project_assets
-    project["asset_page_numbers"] = numbers
+    project["asset_page_numbers"] = eligible_asset_page_numbers(project, numbers)
     project["assets_saved"] = True
     project["storage_mode"] = "assets"
-    project["recognition"] = {"status": "stored", "provider": None, "completed": 0, "total": sum(1 for asset in assets if int(asset.get("source_page", 0) or 0) in numbers)}
+    stored_numbers = set(project["asset_page_numbers"])
+    project["recognition"] = {"status": "stored", "provider": None, "completed": 0, "total": sum(1 for asset in assets if asset_source_pages(asset) & stored_numbers)}
     refresh_project_counts(project, library.get("assets", []))
     return assets
 
@@ -4394,6 +4467,17 @@ def recognition_candidates(
         for slide in project.get("slides", [])
         if not slide.get("deleted")
     }
+    slides_by_number = {
+        int(slide.get("number", 0) or 0): slide
+        for slide in project.get("slides", [])
+        if int(slide.get("number", 0) or 0) > 0
+    }
+
+    def asset_page_is_reusable(asset: dict) -> bool:
+        source_pages = asset_source_pages(asset)
+        matched = [slides_by_number[page] for page in source_pages if page in slides_by_number]
+        return not matched or any(page_role_allows_asset_storage(slide) for slide in matched)
+
     return [
         asset
         for asset in library.get("assets", [])
@@ -4404,6 +4488,7 @@ def recognition_candidates(
         and (include_review_pending or asset.get("review_state") != "pending")
         and (not selected_pages or bool(asset_source_pages(asset) & selected_pages))
         and (not active_pages or bool(asset_source_pages(asset) & active_pages))
+        and asset_page_is_reusable(asset)
         and (slide_number is None or slide_number in asset_source_pages(asset))
         and (not pending_only or asset.get("category") == "待确认")
     ]
@@ -4489,6 +4574,8 @@ def apply_recognition_result(
     result = dict(result)
     if project is not None and slide is not None:
         result = enforce_effect_page_policy(result, asset, project, slide)
+    if apply_non_material_asset_policy(asset, result):
+        return True
     source_labels = source_page_type_labels(asset, project=project)
     if source_labels:
         result["page_types"] = source_labels
@@ -4532,6 +4619,8 @@ def commit_recognition_draft(asset: dict, library: dict, project: dict) -> bool:
     }
     if slide is not None:
         result = enforce_effect_page_policy(result, asset, project, slide)
+    if apply_non_material_asset_policy(asset, result):
+        return True
     asset.update({
         "category": result["category"],
         "subcategory": result["subcategory"],
@@ -5061,6 +5150,8 @@ def migrate_library() -> None:
         for slide in project.get("slides", []):
             if route_effect_page_assets(project, slide, library.get("assets", [])):
                 changed = True
+        if prune_asset_page_numbers_for_roles(project):
+            changed = True
         count_keys = ("asset_count", "total_asset_count", "style_reference_count", "excluded_asset_count", "excluded_logo_count")
         previous_counts = tuple(project.get(key) for key in count_keys)
         refresh_project_counts(project, library.get("assets", []))
@@ -6102,6 +6193,7 @@ class AppHandler(BaseHTTPRequestHandler):
                     repair_effect_page_assets(library)
                 else:
                     unroute_effect_page_assets(project, slide, library.get("assets", []))
+                prune_asset_page_numbers_for_roles(project)
                 refresh_project_counts(project, library.get("assets", []))
                 prune_composition_sources(library)
                 write_library(library)
@@ -6190,6 +6282,14 @@ class AppHandler(BaseHTTPRequestHandler):
                 target["classification_source"] = "stored"
                 target.pop("classification_reason", None)
                 target.pop("classified_at", None)
+            if apply_non_material_asset_policy(target, updates):
+                project = target_project
+                if project is not None:
+                    refresh_project_counts(project, library.get("assets", []))
+                prune_composition_sources(library)
+                write_library(library)
+                self.send_json({"asset": target})
+                return
             ensure_asset_taxonomy(
                 target,
                 reset_page_types=taxonomy_changed and "page_types" not in updates,
