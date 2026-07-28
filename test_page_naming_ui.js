@@ -20,6 +20,7 @@ function extractFunction(name) {
 
 const patchSlidePageNameSource = extractFunction('patchSlidePageName');
 const recognizeProjectPageNamesSource = extractFunction('recognizeProjectPageNames');
+const openProjectSource = extractFunction('openProject');
 const helpers = [
   'escapeHtml',
   'splitPageName',
@@ -136,6 +137,11 @@ assert.doesNotMatch(sandbox.results.managerHtml, /XXX|YYY/);
 assert.doesNotMatch(sandbox.results.managerHtml, />删除</);
 assert.doesNotMatch(sandbox.results.editorHtml, /选择 XXX|已有 YYY|新建或编辑 YYY/);
 assert.doesNotMatch(source, /XXX|YYY/);
+assert.doesNotMatch(openProjectSource, /class="slide-edit"/);
+assert.doesNotMatch(openProjectSource, /查看页面与图片/);
+assert.match(openProjectSource, /data-slide-preview/);
+assert.match(source, /\$\$\(\s*["']\[data-slide-preview\]["']\s*\)/);
+assert.match(source, /openSlideEditor\(preview\.dataset\.project, Number\(preview\.dataset\.slide\)\)/);
 assert.match(patchSlidePageNameSource, /await loadLibrary\(false\);[\s\S]*openProject\(projectId\)/);
 assert.doesNotMatch(patchSlidePageNameSource, /openProject\(projectId\);[\s\S]*loadLibrary\(false\)/);
 assert.match(source, /id="recognizePageNames"/);

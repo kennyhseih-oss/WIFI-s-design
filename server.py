@@ -149,6 +149,31 @@ def page_type_family(label: str) -> str:
     return "other"
 
 
+def page_classification_role(slide_or_classification: dict | None) -> str:
+    """Return the stable retention role used by downstream material filtering.
+
+    A full page name (prefix plus detail) is a named project page.  A fixed
+    effect-page name is retained as a style reference, while a fixed cover or
+    back-cover name is structural.  Any other confirmed name without a detail
+    suffix is project information and should not be treated as reusable
+    material.  Pending/placeholder classifications remain unclassified.
+    """
+    value = slide_or_classification if isinstance(slide_or_classification, dict) else {}
+    classification = value.get("classification") if isinstance(value.get("classification"), dict) else value
+    label = str(classification.get("label") or "").strip()
+    if label in {"", "\u5f85\u786e\u8ba4", "\u5176\u4ed6", "\u5176\u4ed6/\u5f85\u786e\u8ba4"}:
+        return "pending"
+    key = str(classification.get("key") or "").strip().lower()
+    prefix_id = str(classification.get("prefix_id") or "").strip().lower()
+    if key in {"render", "rendering"} or prefix_id == "render-page" or page_type_family(label) == "render":
+        return "effect"
+    if key in {"cover", "back-cover"} or prefix_id in {"cover", "back-cover"} or page_type_family(label) == "cover":
+        return "cover"
+    if str(classification.get("suffix") or "").strip() or "-" in label:
+        return "classified"
+    return "project-info"
+
+
 def build_page_type_catalog(library: dict | None = None) -> list[tuple[str, str]]:
     library = library if isinstance(library, dict) else {}
     labels: list[str] = []
