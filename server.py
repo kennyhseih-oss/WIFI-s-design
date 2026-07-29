@@ -275,7 +275,6 @@ def apply_non_material_asset_policy(asset: dict, result: dict | None = None) -> 
         and asset.get("category") == TEXT_ASSET_CATEGORY
         and asset.get("subcategory") == "装饰文字"
         and asset.get("object_type") == "装饰文字"
-        and asset.get("page_types") == []
         and category_confidence >= 0.95
         and asset.get("classification_reason") == target_reason
         and asset.get("excluded") is True
