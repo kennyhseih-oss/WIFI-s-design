@@ -10,3 +10,4 @@
 - exact-content-hash 关系优先于 near-duplicate 标记，避免低置信相似元数据覆盖确定性同图判断。
 - `migrate_library()` 必须先执行 legacy manual exclusion backfill，再 apply memory；事件键由 asset/project/source/source_pages 组成，兼容旧事件缺少 event_key 的记录。
 - canonical 字段修复按资产计数，canonical 与 duplicate 同时首次建立关系时 changed 为 2；后续同样输入保持 0 变化。
+- `apply_non_material_asset_policy()` 的幂等短路要求 content-rule、目标分类/子类/对象、空 page_types、置信度 >= 0.95、目标 reason、excluded、classified_at 和无 draft/review_state 同时成立。

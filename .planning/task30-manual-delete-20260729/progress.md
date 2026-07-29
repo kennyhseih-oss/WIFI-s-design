@@ -8,3 +8,4 @@
 - 2026-07-29: 追加迁移回归后发现并修复旧项目无 `recognition` 时覆盖 manual-delete 的问题；Python 全量 133/133 通过。
 - 2026-07-29: 预审补充 RED/GREEN：迁移回填 legacy manual-delete/manual-page-delete 事件并按稳定 event_key 幂等；exact/near canonical-only 修复纳入 changed 计数；测试新增字面量统一为 UTF-8 `待确认`。
 - 2026-07-29: 最终验证 Task 30 38/38、Python 全量 136/136、全部 Node 回归与语法检查通过，`git diff --check` 通过。
+- 2026-07-29: 修复 content-rule 目标状态幂等：首次命中写入，后续 policy/迁移不重写 `classified_at`；最终 Task 30 39/39、Python 全量 137/137、Node/语法/diff 检查全部通过。

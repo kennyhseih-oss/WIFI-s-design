@@ -449,10 +449,19 @@ class ImageLibraryMaterialRecognitionTests(unittest.TestCase):
 
         server.migrate_library()
 
-        migrated = json.loads(server.LIBRARY_FILE.read_text(encoding="utf-8"))["assets"][0]
+        first = json.loads(server.LIBRARY_FILE.read_text(encoding="utf-8"))
+        migrated = first["assets"][0]
         self.assertTrue(migrated["excluded"])
         self.assertEqual(migrated["filename"], "text-shadow-migration.png")
         self.assertEqual(migrated["classification_source"], "content-rule")
+        first_bytes = server.LIBRARY_FILE.read_bytes()
+        first_classified_at = migrated["classified_at"]
+
+        server.migrate_library()
+
+        second = json.loads(server.LIBRARY_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(second["assets"][0]["classified_at"], first_classified_at)
+        self.assertEqual(server.LIBRARY_FILE.read_bytes(), first_bytes)
 
     def test_startup_migration_preserves_manual_text_asset_decision(self):
         manual_asset = {
@@ -599,6 +608,23 @@ class ImageLibraryMaterialRecognitionTests(unittest.TestCase):
         self.assertNotIn("recognition_draft", asset)
         self.assertNotIn("review_state", asset)
         self.assertEqual(asset["filename"], "shadow-asset.png")
+
+    def test_non_material_policy_does_not_rewrite_content_rule_timestamp_on_second_hit(self):
+        asset = {
+            "id": "shadow-idempotent",
+            "filename": "shadow-idempotent.png",
+            "category": "待确认",
+            "excluded": False,
+            "filled_shape_asset": True,
+            "source_shape_name": "Text Shadow Accent",
+            "slide_area": 0.01,
+        }
+
+        self.assertTrue(apply_non_material_asset_policy(asset))
+        first = copy.deepcopy(asset)
+
+        self.assertFalse(apply_non_material_asset_policy(asset))
+        self.assertEqual(asset, first)
 
     def test_recognition_result_for_text_shadow_is_excluded_without_review_prompt(self):
         asset = {

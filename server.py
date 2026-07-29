@@ -265,6 +265,25 @@ def apply_non_material_asset_policy(asset: dict, result: dict | None = None) -> 
     source = str(asset.get("classification_source") or "").strip()
     if source in {"manual", "manual-review", "manual-delete", "manual-page-delete"}:
         return False
+    target_reason = "字体或文字阴影没有方案制作价值，保留原图但不进入可用素材"
+    try:
+        category_confidence = float(asset.get("category_confidence", 0) or 0)
+    except (TypeError, ValueError):
+        category_confidence = 0.0
+    if (
+        source == "content-rule"
+        and asset.get("category") == TEXT_ASSET_CATEGORY
+        and asset.get("subcategory") == "装饰文字"
+        and asset.get("object_type") == "装饰文字"
+        and asset.get("page_types") == []
+        and category_confidence >= 0.95
+        and asset.get("classification_reason") == target_reason
+        and asset.get("excluded") is True
+        and asset.get("classified_at")
+        and "recognition_draft" not in asset
+        and "review_state" not in asset
+    ):
+        return False
     image_path = None
     filename = str(asset.get("filename") or "").strip()
     if filename:
@@ -278,7 +297,7 @@ def apply_non_material_asset_policy(asset: dict, result: dict | None = None) -> 
         "page_types": [],
         "category_confidence": max(0.95, float((result or {}).get("confidence", 0) or 0)),
         "classification_source": "content-rule",
-        "classification_reason": "字体或文字阴影没有方案制作价值，保留原图但不进入可用素材",
+        "classification_reason": target_reason,
         "classified_at": now_iso(),
         "excluded": True,
     })

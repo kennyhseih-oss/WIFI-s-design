@@ -22,3 +22,4 @@
 ## 错误记录
 - planning session-catchup.py 在当前 Python 环境失败：`source code string cannot contain null bytes`；改为直接读取规划文件。
 - 预审 RED：迁移未回填既存 manual-delete 记忆；canonical-only exact/near 修复未计 changed；新增测试有乱码字面量。已分别补测试并修复。
+- 预审 RED：content-rule 资产连续迁移会重写 `classified_at`；已增加目标状态短路并覆盖连续两次 policy/迁移。
