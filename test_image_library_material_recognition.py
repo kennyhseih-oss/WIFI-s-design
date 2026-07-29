@@ -10,6 +10,7 @@ import server
 from server import (
     apply_recognition_result,
     apply_non_material_asset_policy,
+    deduplicate_library_assets,
     eligible_asset_page_numbers,
     fallback_vision_result,
     is_non_material_text_asset,
@@ -299,6 +300,132 @@ class ImageLibraryMaterialRecognitionTests(unittest.TestCase):
         self.assertEqual(migrated_delete["classification_source"], "manual-delete")
         self.assertTrue(migrated_delete["excluded"])
 
+    def test_startup_migration_preserves_manual_delete_without_recognition_block(self):
+        manual_delete_asset = {
+            "id": "asset-manual-delete-legacy",
+            "project_id": "project",
+            "content_hash": "f" * 64,
+            "category": "待确认",
+            "classification_source": "manual-delete",
+            "excluded": True,
+        }
+        library = {
+            "projects": [{"id": "project", "slides": []}],
+            "assets": [manual_delete_asset],
+            "composition": [],
+            "classification_memory": [],
+            "asset_classification_memory": [],
+            "asset_exclusion_memory": [],
+            "taxonomy": server.default_taxonomy(),
+        }
+        server.LIBRARY_FILE.write_text(json.dumps(library, ensure_ascii=False), encoding="utf-8")
+
+        server.migrate_library()
+
+        migrated = json.loads(server.LIBRARY_FILE.read_text(encoding="utf-8"))["assets"][0]
+        self.assertTrue(migrated["excluded"])
+        self.assertEqual(migrated["classification_source"], "manual-delete")
+
+    def test_startup_migration_backfills_manual_delete_memory_idempotently(self):
+        digest = "1" * 64
+        assets = [
+            {
+                "id": "legacy-delete-1",
+                "project_id": "project",
+                "source_page": 1,
+                "content_hash": digest,
+                "category": "待确认",
+                "classification_source": "manual-delete",
+                "excluded": True,
+            },
+            {
+                "id": "legacy-delete-2",
+                "project_id": "project",
+                "source_page": 2,
+                "content_hash": digest,
+                "category": "待确认",
+                "classification_source": "manual-page-delete",
+                "excluded": True,
+            },
+        ]
+        library = {
+            "projects": [{
+                "id": "project",
+                "slides": [],
+                "recognition": {"status": "stored"},
+                "storage_mode": "assets",
+                "assets_saved": True,
+                "asset_page_numbers": [],
+                "template_page_numbers": [],
+                "page_scope_version": 1,
+                "template_profile": {"slides": []},
+                "template_saved": False,
+                "template_learned": False,
+            }],
+            "assets": assets,
+            "composition": [],
+            "composition_template_project_id": "",
+            "classification_memory": [],
+            "asset_classification_memory": [],
+            "asset_exclusion_memory": [],
+            "page_type_schema_version": server.PAGE_TYPE_SCHEMA_VERSION,
+            "page_types": [{"key": key, "label": label} for key, label in server.build_page_type_catalog({})],
+            "taxonomy": server.default_taxonomy(),
+        }
+        server.LIBRARY_FILE.write_text(json.dumps(library, ensure_ascii=False), encoding="utf-8")
+
+        server.migrate_library()
+        first = json.loads(server.LIBRARY_FILE.read_text(encoding="utf-8"))
+        first_bytes = server.LIBRARY_FILE.read_bytes()
+        server.migrate_library()
+        second = json.loads(server.LIBRARY_FILE.read_text(encoding="utf-8"))
+
+        records = first["asset_exclusion_memory"]
+        self.assertEqual(len(records), 1)
+        self.assertEqual({event["asset_id"] for event in records[0]["events"]}, {"legacy-delete-1", "legacy-delete-2"})
+        self.assertEqual(first_bytes, server.LIBRARY_FILE.read_bytes())
+        self.assertEqual(first["asset_exclusion_memory"], second["asset_exclusion_memory"])
+
+    def test_exact_dedup_counts_canonical_only_repair(self):
+        digest = "2" * 64
+        assets = [
+            {"id": "canonical", "project_id": "project", "content_hash": digest},
+            {
+                "id": "duplicate",
+                "project_id": "project",
+                "content_hash": digest,
+                "duplicate_of": "canonical",
+                "duplicate_relation": "exact-content-hash",
+            },
+        ]
+
+        changed = deduplicate_library_assets({"assets": assets, "composition": []})
+
+        self.assertEqual(changed, 1)
+        self.assertTrue(assets[0]["is_representative"])
+        self.assertEqual(assets[0]["representative_id"], "canonical")
+        self.assertEqual(assets[0]["representative_reason"], "exact-content-hash")
+
+    def test_near_dedup_counts_canonical_only_repair(self):
+        assets = [
+            {"id": "canonical", "project_id": "project", "near_duplicate_group": "group", "near_duplicate_confidence": 0.995},
+            {
+                "id": "duplicate",
+                "project_id": "project",
+                "near_duplicate_group": "group",
+                "near_duplicate_confidence": 0.995,
+                "duplicate_of": "canonical",
+                "duplicate_relation": "near-duplicate",
+            },
+        ]
+
+        changed = deduplicate_library_assets({"assets": assets, "composition": []})
+
+        self.assertEqual(changed, 1)
+        self.assertTrue(assets[0]["is_representative"])
+        self.assertEqual(assets[0]["representative_id"], "canonical")
+        self.assertEqual(assets[0]["representative_reason"], "near-duplicate-high-confidence")
+
     def test_startup_migration_excludes_existing_text_shadow_assets_without_deleting_file_reference(self):
         text_asset = {
             "id": "text-shadow-migration",
@@ -574,6 +701,172 @@ class ImageLibraryMaterialRecognitionTests(unittest.TestCase):
         candidates = recognition_candidates(library, project)
 
         self.assertEqual({asset["id"] for asset in candidates}, {"effect", "named"})
+
+    def test_manual_delete_memory_excludes_same_hash_without_deleting_source(self):
+        digest = "a" * 64
+        project = {"id": "project", "slides": []}
+        deleted = {
+            "id": "deleted",
+            "project_id": "project",
+            "source_page": 1,
+            "content_hash": digest,
+            "classification_source": "manual-delete",
+            "excluded": True,
+        }
+        replacement = {
+            "id": "replacement",
+            "project_id": "project",
+            "source_page": 2,
+            "content_hash": digest,
+            "category": "待确认",
+            "excluded": False,
+        }
+        library = {"projects": [project], "assets": [deleted, replacement], "asset_exclusion_memory": []}
+
+        self.assertTrue(hasattr(server, "remember_manual_asset_exclusion"))
+        self.assertTrue(hasattr(server, "apply_asset_exclusion_memory"))
+        server.remember_manual_asset_exclusion(library, deleted)
+        server.apply_asset_exclusion_memory(library)
+
+        self.assertEqual(library["asset_exclusion_memory"][0]["source"], "manual-delete")
+        self.assertTrue(replacement["excluded"])
+        self.assertIsNotNone(server.remembered_asset_exclusion(library, replacement))
+        self.assertEqual(recognition_candidates(library, project), [])
+
+    def test_manual_saved_and_draft_assets_override_exclusion_memory(self):
+        digest = "b" * 64
+        project = {"id": "project", "slides": []}
+        memory = [{"id": f"asset-exclusion:{digest}", "content_hash": digest, "source": "manual-delete"}]
+        saved = {
+            "id": "saved",
+            "project_id": "project",
+            "content_hash": digest,
+            "classification_source": "manual",
+            "excluded": False,
+        }
+        draft = {
+            "id": "draft",
+            "project_id": "project",
+            "content_hash": digest,
+            "classification_source": "manual-draft",
+            "review_state": "pending",
+            "recognition_draft": {"classification_source": "manual-draft"},
+            "excluded": False,
+        }
+        library = {"projects": [project], "assets": [saved, draft], "asset_exclusion_memory": memory}
+
+        self.assertTrue(hasattr(server, "apply_asset_exclusion_memory"))
+        server.apply_asset_exclusion_memory(library)
+
+        self.assertFalse(saved["excluded"])
+        self.assertFalse(draft["excluded"])
+
+    def test_exact_hash_dedup_keeps_all_pngs_and_records_representative(self):
+        digest = "c" * 64
+        first = self.temp_dir_path("first.png")
+        second = self.temp_dir_path("second.png")
+        first.write_bytes(b"same")
+        second.write_bytes(b"same")
+        assets = [
+            {"id": "first", "project_id": "project", "filename": first.name, "content_hash": digest},
+            {"id": "second", "project_id": "project", "filename": second.name, "content_hash": digest},
+        ]
+
+        composition = [{"sources": ["first", "second"]}]
+        changed = deduplicate_library_assets({"assets": assets, "composition": composition})
+
+        self.assertEqual(changed, 2)
+        self.assertEqual(len(assets), 2)
+        self.assertTrue(first.exists())
+        self.assertTrue(second.exists())
+        self.assertEqual(composition[0]["sources"], ["first", "second"])
+        self.assertEqual(sum(1 for asset in assets if asset.get("is_representative")), 1)
+        duplicate = next(asset for asset in assets if asset.get("duplicate_of"))
+        self.assertEqual(duplicate["duplicate_relation"], "exact-content-hash")
+
+    def test_exact_hash_candidates_use_one_representative(self):
+        digest = "d" * 64
+        project = {"id": "project", "slides": []}
+        assets = [
+            {"id": "first", "project_id": "project", "content_hash": digest, "excluded": False},
+            {"id": "second", "project_id": "project", "content_hash": digest, "excluded": False},
+        ]
+        library = {"projects": [project], "assets": assets, "composition": []}
+
+        deduplicate_library_assets(library)
+
+        self.assertEqual([asset["id"] for asset in recognition_candidates(library, project)], ["first"])
+
+    def test_high_confidence_near_duplicate_records_relation_without_deleting_file(self):
+        first = self.temp_dir_path("near-first.png")
+        second = self.temp_dir_path("near-second.png")
+        first.write_bytes(b"first")
+        second.write_bytes(b"second")
+        assets = [
+            {"id": "first", "project_id": "project", "filename": first.name, "near_duplicate_group": "g", "near_duplicate_confidence": 0.995},
+            {"id": "second", "project_id": "project", "filename": second.name, "near_duplicate_group": "g", "near_duplicate_confidence": 0.995},
+        ]
+
+        deduplicate_library_assets({"assets": assets, "composition": []})
+
+        self.assertEqual(sum(1 for asset in assets if asset.get("duplicate_of")), 1)
+        self.assertTrue(first.exists())
+        self.assertTrue(second.exists())
+
+    def test_low_confidence_near_duplicate_stays_pending_and_keeps_files(self):
+        first = self.temp_dir_path("uncertain-first.png")
+        second = self.temp_dir_path("uncertain-second.png")
+        first.write_bytes(b"first")
+        second.write_bytes(b"second")
+        assets = [
+            {"id": "first", "project_id": "project", "filename": first.name, "near_duplicate_group": "g", "near_duplicate_confidence": 0.8},
+            {"id": "second", "project_id": "project", "filename": second.name, "near_duplicate_group": "g", "near_duplicate_confidence": 0.8},
+        ]
+
+        deduplicate_library_assets({"assets": assets, "composition": []})
+
+        self.assertTrue(all("duplicate_of" not in asset for asset in assets))
+        self.assertTrue(all(asset.get("duplicate_relation") == "near-duplicate-pending" for asset in assets))
+        self.assertTrue(first.exists())
+        self.assertTrue(second.exists())
+
+    def test_invalid_or_empty_hash_fails_closed_for_memory_and_dedup(self):
+        project = {"id": "project", "slides": []}
+        empty = {"id": "empty", "project_id": "project", "content_hash": "", "excluded": False}
+        invalid = {"id": "invalid", "project_id": "project", "content_hash": "not-a-hash", "excluded": False}
+        library = {"projects": [project], "assets": [empty, invalid], "asset_exclusion_memory": []}
+
+        self.assertTrue(hasattr(server, "remember_manual_asset_exclusion"))
+        self.assertTrue(hasattr(server, "apply_asset_exclusion_memory"))
+        server.remember_manual_asset_exclusion(library, empty)
+        server.remember_manual_asset_exclusion(library, invalid)
+        deduplicate_library_assets(library)
+        server.apply_asset_exclusion_memory(library)
+
+        self.assertEqual(library["asset_exclusion_memory"], [])
+        self.assertEqual({asset["id"] for asset in recognition_candidates(library, project)}, {"empty", "invalid"})
+
+    def test_manual_page_delete_records_an_independent_memory_event(self):
+        digest = "e" * 64
+        asset = {
+            "id": "page-deleted",
+            "project_id": "project",
+            "source_page": 4,
+            "content_hash": digest,
+            "classification_source": "manual-page-delete",
+            "classification_reason": "manual page deletion",
+            "excluded": True,
+        }
+        library = {"assets": [asset], "asset_exclusion_memory": []}
+
+        server.remember_manual_asset_exclusion(library, asset)
+
+        record = library["asset_exclusion_memory"][0]
+        self.assertEqual(record["source"], "manual-page-delete")
+        self.assertEqual(record["events"][0]["source_pages"], [4])
+
+    def temp_dir_path(self, filename):
+        return Path(self.temp_dir.name) / filename
 
 
 if __name__ == "__main__":
