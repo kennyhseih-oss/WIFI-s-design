@@ -56,8 +56,11 @@ const dialogState = { element: null, returnFocus: null, handler: null };
 
 function rebuildCompositionAssetIndex() {
   const index = new Map();
+  const assetsById = new Map((state.library.assets || []).map((asset) => [String(asset.id || ""), asset]));
   (state.library.assets || []).forEach((asset) => {
     if (asset.excluded || isStyleReferenceAsset(asset)) return;
+    const representative = assetsById.get(String(asset.duplicate_of || ""));
+    if (representative && !asset.classification_source?.startsWith("manual") && !representative.excluded) return;
     if (!assetIsStored(asset)) return;
     const pageTypes = assetPageTypes(asset);
     pageTypes.forEach((pageType) => {
