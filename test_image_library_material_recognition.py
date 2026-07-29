@@ -430,13 +430,15 @@ class ImageLibraryMaterialRecognitionTests(unittest.TestCase):
         text_asset = {
             "id": "text-shadow-migration",
             "project_id": "project",
+            "source_page": 1,
             "filename": "text-shadow-migration.png",
             "category": "文字/版式元素",
             "object_type": "装饰文字",
+            "page_types": ["story"],
             "excluded": False,
         }
         library = {
-            "projects": [{"id": "project", "slides": [], "recognition": {"status": "stored"}}],
+            "projects": [{"id": "project", "slides": [{"number": 1, "classification": {"label": "故事线"}}], "recognition": {"status": "stored"}}],
             "assets": [text_asset],
             "composition": [],
             "composition_template_project_id": "",
@@ -454,10 +456,16 @@ class ImageLibraryMaterialRecognitionTests(unittest.TestCase):
         self.assertTrue(migrated["excluded"])
         self.assertEqual(migrated["filename"], "text-shadow-migration.png")
         self.assertEqual(migrated["classification_source"], "content-rule")
+        self.assertTrue(migrated["page_types"])
         first_bytes = server.LIBRARY_FILE.read_bytes()
         first_classified_at = migrated["classified_at"]
 
-        server.migrate_library()
+        original_now_iso = server.now_iso
+        server.now_iso = lambda: "2099-01-01T00:00:00+00:00"
+        try:
+            server.migrate_library()
+        finally:
+            server.now_iso = original_now_iso
 
         second = json.loads(server.LIBRARY_FILE.read_text(encoding="utf-8"))
         self.assertEqual(second["assets"][0]["classified_at"], first_classified_at)
