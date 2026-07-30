@@ -24,6 +24,9 @@ SPACE_TERMS = {
     "卫生间": ("卫生间", "bathroom", "washroom"),
 }
 
+ROLE_ORDER = {"render": 0, "collage": 1, "accessory": 2, "brand": 3}
+CHAPTER_ORDER = {"cover": 0, "story": 1, "plan": 2, "spaces": 3, "back": 4}
+
 
 def normalize_page_text(value: object) -> str:
     normalized = unicodedata.normalize("NFKC", str(value or "")).lower()
@@ -33,10 +36,13 @@ def normalize_page_text(value: object) -> str:
 
 def _semantic_match(value: str, terms_by_key: dict[str, tuple[str, ...]]) -> str:
     normalized = normalize_page_text(value)
-    for key, terms in terms_by_key.items():
-        if any(normalize_page_text(term) in normalized for term in terms):
-            return key
-    return ""
+    matches = [
+        (len(normalized_term), key)
+        for key, terms in terms_by_key.items()
+        for term in terms
+        if (normalized_term := normalize_page_text(term)) and normalized_term in normalized
+    ]
+    return max(matches, default=(0, ""))[1]
 
 
 def _split_existing_label(label: str, prefixes: list[dict]) -> tuple[dict | None, str]:
@@ -108,3 +114,82 @@ def build_page_name_catalog(
         "label_parts": label_parts,
         "manual_title_aliases": manual_title_aliases,
     }
+
+
+def _decision_chapter(role: str, current_chapter: str) -> str:
+    if role in {"cover", "story", "plan", "back"}:
+        return role
+    if role in ROLE_ORDER:
+        return "spaces"
+    return current_chapter or "story"
+
+
+def recognize_page_structure(slides: list[dict], catalog: dict) -> list[dict]:
+    decisions = []
+    current_chapter = ""
+    current_space = ""
+    current_role_order = -1
+
+    for slide in slides:
+        if not isinstance(slide, dict) or slide.get("deleted"):
+            continue
+        slide_number = int(slide.get("number", 0) or 0)
+        text = str(slide.get("title") or slide.get("text") or "")
+        normalized_text = normalize_page_text(text)
+        alias_label = (catalog.get("manual_title_aliases") or {}).get(normalized_text, "")
+        alias_parts = (catalog.get("label_parts") or {}).get(alias_label, {})
+        role = str(alias_parts.get("role") or _semantic_match(text, ROLE_TERMS))
+        explicit_space = str(alias_parts.get("space") or _semantic_match(text, SPACE_TERMS))
+        proposed_chapter = _decision_chapter(role, current_chapter)
+        conflict = False
+
+        if current_chapter and CHAPTER_ORDER.get(proposed_chapter, 1) < CHAPTER_ORDER.get(current_chapter, 1):
+            conflict = True
+        elif proposed_chapter:
+            current_chapter = proposed_chapter
+
+        if current_chapter == "spaces":
+            if explicit_space and explicit_space != current_space:
+                current_space = explicit_space
+                current_role_order = -1
+            role_order = ROLE_ORDER.get(role)
+            if role_order is not None:
+                if not explicit_space and role_order < current_role_order:
+                    conflict = True
+                elif not conflict:
+                    current_role_order = role_order
+        elif proposed_chapter in {"back", "cover"}:
+            current_space = ""
+            current_role_order = -1
+
+        space = current_space if current_chapter == "spaces" else ""
+        candidate_label = ""
+        if not conflict and role:
+            candidate_label = str((catalog.get("labels_by_role_space") or {}).get(role, {}).get(space, ""))
+
+        evidence = []
+        if role:
+            evidence.append({"kind": "title_role", "value": role})
+        if explicit_space:
+            evidence.append({"kind": "title_space", "value": explicit_space})
+        elif space and role in ROLE_ORDER:
+            evidence.append({"kind": "space_context", "value": space})
+        if alias_label:
+            evidence.append({"kind": "manual_alias", "value": alias_label})
+        if conflict:
+            evidence.append({"kind": "sequence_conflict", "value": role})
+
+        confidence_tier = "exact" if candidate_label and not conflict else "pending"
+        decisions.append(
+            {
+                "slide_number": slide_number,
+                "chapter": current_chapter or "story",
+                "space": space,
+                "role": role,
+                "candidate_label": candidate_label,
+                "evidence": evidence,
+                "confidence_tier": confidence_tier,
+            }
+        )
+
+    return decisions
