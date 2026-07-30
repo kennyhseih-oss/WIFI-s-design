@@ -23,6 +23,15 @@
 | 4. 实现与测试 | complete | 主 RED/GREEN + 非有限 policy 补充 RED/GREEN |
 | 5. 验证与交接 | in_progress | 完整验证通过，等待 00 验收 |
 
+## 2026-07-29 Task 20 page preview and retention-role phase
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Preview opens existing page/image viewer | complete | Removed the old card button; preview click and keyboard activation call `openSlideEditor`; deleted pages stay explicit restore-only |
+| Downstream page-retention contract | complete | Added read-only `page_classification_role`: effect/cover/classified/project-info/pending |
+| Task 30 boundary | complete | No image extraction/filtering or formal data changes; Task 30 consumes the helper |
+| Focused tests | complete | Python 33/33, Node page naming UI, JS/Python syntax, diff check pass |
+
 ## 00 首轮验收返工
 
 | Item | Status | Notes |
@@ -87,6 +96,18 @@ Node 回归使用 Codex 打包 Node 的绝对路径运行 `test_page_naming_ui.j
 | 路由交接 | complete | 已向 Task 40 发送 `ROUTE_COMPLETE`，并向 00 留下交付摘要；未提交、未合并 |
 
 验收边界：页面分类控件不再向用户显示内部简称；内部 `prefix_id/suffix`、完整名称拼接、人工优先和分类记忆行为保持不变。
+
+## 2026-07-29 已导入项目页面类型识别
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| 受控识别设计与调用边界 | complete | 专用分页入口；不复用图片识别，不依赖 storage mode，不创建页面类型 |
+| 后端 TDD RED | complete | 目标测试因 `recognize_existing_project_page_names` 尚不存在而失败，断言命中预期缺口 |
+| Node TDD RED | complete | 目标测试因 `recognizeProjectPageNames` 尚不存在而失败，断言命中预期缺口 |
+| 最小后端与 UI 实现 | complete | 专用入口、三态按钮和完整已有标签命中已实现；不写分类记忆 |
+| 回归、提交与交付 | complete | Python 108/108、5 组 Node、Python/JS 检查及 `git diff --check` 全部通过，准备提交 |
+
+设计决定：以已有 `classification_analysis` 为识别依据，对非人工、未删除页面重新推演。已有完整记忆命中可写为正式页面分类；未匹配结果保持“待确认”，可携带 `system-candidate` 供人工编辑，但不得写入 `classification_memory`。
 
 ## Decisions
 
