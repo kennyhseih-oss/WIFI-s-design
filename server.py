@@ -2815,45 +2815,28 @@ def _existing_import_page_labels(library: dict) -> set[str]:
 
 def apply_import_page_naming(library: dict, project: dict) -> dict:
     """Reuse persisted full page labels; never invent a label during import."""
-    allowed_labels = _existing_import_page_labels(library)
-    result = {"memory": 0, "pending": 0}
     for slide in project.get("slides", []):
         if slide.get("deleted") or _is_manual_page_classification(slide):
             continue
-        slide["classification_analysis"] = copy.deepcopy(slide.get("classification") or {})
-        slide["classification"] = {
-            "key": "unknown",
-            "label": "待确认",
-            "confidence": 0.0,
-            "source": "import-controlled",
-        }
-        slide.pop("classification_candidate", None)
-        slide.pop("classification_memory_id", None)
-        slide.pop("classification_memory_match", None)
-        slide.pop("classification_reason", None)
+        if not isinstance(slide.get("classification_analysis"), dict):
+            slide["classification_analysis"] = copy.deepcopy(slide.get("classification") or {})
 
-    apply_page_classification_memory(library, project)
+    result = apply_controlled_page_naming(library, project)
     for slide in project.get("slides", []):
         if slide.get("deleted") or _is_manual_page_classification(slide):
             continue
         classification = slide.get("classification") or {}
-        label = str(classification.get("label") or "").strip()
-        if classification.get("source") == "memory" and label in allowed_labels:
+        source = str(classification.get("source") or "")
+        if source in {"memory", "memory-label"}:
             classification["source"] = "import-memory"
             slide["classification"] = classification
-            result["memory"] += 1
-            continue
-        slide["classification"] = {
-            "key": "unknown",
-            "label": "待确认",
-            "confidence": 0.0,
-            "source": "import-controlled",
-        }
-        slide["classification_reason"] = "未匹配现有分页名称"
-        slide.pop("classification_candidate", None)
-        slide.pop("classification_memory_id", None)
-        slide.pop("classification_memory_match", None)
-        result["pending"] += 1
+            slide.pop("classification_reason", None)
+        elif source == "controlled":
+            classification["source"] = "import-controlled"
+            slide["classification"] = classification
+            if str(classification.get("label") or "") == "待确认":
+                slide["classification_reason"] = "未匹配现有分页名称"
+    project["page_name_recognition"]["automatic_saving_enabled"] = False
     return result
 
 

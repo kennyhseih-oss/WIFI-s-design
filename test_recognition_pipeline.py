@@ -290,7 +290,10 @@ class RecognitionPipelineTests(unittest.TestCase):
         result = apply_import_page_naming(library, project)
 
         slide = project["slides"][0]
-        self.assertEqual(result, {"memory": 1, "pending": 0})
+        self.assertEqual(result["memory"], 1)
+        self.assertEqual(result["pending"], 0)
+        self.assertFalse(result["automatic_saving_enabled"])
+        self.assertEqual(project["page_name_recognition"]["batch_id"], result["batch_id"])
         self.assertEqual(slide["classification"]["label"], "故事线-主题")
         self.assertEqual(slide["classification"]["source"], "import-memory")
         self.assertNotIn("classification_candidate", slide)
@@ -319,7 +322,10 @@ class RecognitionPipelineTests(unittest.TestCase):
         result = apply_import_page_naming(library, project)
 
         slide = project["slides"][0]
-        self.assertEqual(result, {"memory": 0, "pending": 1})
+        self.assertEqual(result["memory"], 0)
+        self.assertEqual(result["pending"], 1)
+        self.assertFalse(result["automatic_saving_enabled"])
+        self.assertTrue(result["groups"])
         self.assertEqual(slide["classification"]["label"], "待确认")
         self.assertEqual(slide["classification"].get("source"), "import-controlled")
         self.assertEqual(slide["classification_reason"], "未匹配现有分页名称")
@@ -347,9 +353,50 @@ class RecognitionPipelineTests(unittest.TestCase):
         result = apply_import_page_naming(library, project)
 
         slide = project["slides"][0]
-        self.assertEqual(result, {"memory": 0, "pending": 1})
+        self.assertEqual(result["memory"], 0)
+        self.assertEqual(result["pending"], 1)
+        self.assertFalse(result["automatic_saving_enabled"])
+        self.assertTrue(result["groups"])
         self.assertEqual(slide["classification"]["label"], "待确认")
         self.assertNotIn("classification_candidate", slide)
+
+    def test_import_page_naming_groups_unknown_pages_and_is_byte_stable(self):
+        library = {
+            "page_name_prefixes": normalize_page_name_prefixes({}),
+            "projects": [],
+            "classification_memory": [],
+            "assets": [],
+        }
+        project = {
+            "id": "new",
+            "slide_count": 2,
+            "style": "现代",
+            "slides": [
+                {
+                    "number": 1,
+                    "text": "厨房 饰品分析",
+                    "image_count": 3,
+                    "classification": {"key": "accessory", "label": "饰品分析页", "confidence": 0.86},
+                },
+                {
+                    "number": 2,
+                    "text": "厨房 饰品分析",
+                    "image_count": 3,
+                    "classification": {"key": "accessory", "label": "饰品分析页", "confidence": 0.86},
+                },
+            ],
+        }
+
+        first = apply_import_page_naming(library, project)
+        first_json = json.dumps(project, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        second = apply_import_page_naming(library, project)
+        second_json = json.dumps(project, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+        self.assertEqual(first, second)
+        self.assertEqual(first_json, second_json)
+        self.assertEqual(first["pending"], 2)
+        self.assertEqual(first["groups"][0]["slide_numbers"], [1, 2])
+        self.assertFalse(first["automatic_saving_enabled"])
 
     def test_existing_project_page_recognition_reuses_existing_names_and_preserves_user_pages(self):
         library = {
