@@ -1,5 +1,7 @@
 import copy
+import json
 import unittest
+from unittest.mock import patch
 
 import server
 
@@ -18,9 +20,11 @@ from server import (
     normalize_vision_result,
     page_classification_role,
     parse_model_json,
+    PageNameRecognitionConflict,
     reject_page_name_candidate,
     rename_page_name_prefix,
     save_manual_page_name,
+    save_page_name_group,
     update_taxonomy,
     validate_page_name,
 )
@@ -64,6 +68,41 @@ def controlled_candidate_fixture():
     project = {"id": "new", "name": "new.pptx", "style": "现代", "slides": [slide]}
     library["projects"] = [project]
     return library, project, slide
+
+
+def pending_group_fixture():
+    slides = [
+        {
+            "number": 7,
+            "text": "厨房 饰品分析",
+            "image_count": 3,
+            "classification": {"key": "unknown", "label": "待确认", "source": "controlled"},
+            "pending_group_id": "pending-group-1",
+        },
+        {
+            "number": 10,
+            "text": "厨房 饰品分析",
+            "image_count": 4,
+            "classification": {"key": "unknown", "label": "待确认", "source": "controlled"},
+            "pending_group_id": "pending-group-1",
+        },
+    ]
+    project = {
+        "id": "pending-project",
+        "style": "现代",
+        "slides": slides,
+        "page_name_recognition": {
+            "batch_id": "page-structure-batch-1",
+            "groups": [{"group_id": "pending-group-1", "slide_numbers": [7, 10]}],
+        },
+    }
+    library = {
+        "classification_memory": [],
+        "page_name_prefixes": normalize_page_name_prefixes({}),
+        "projects": [project],
+        "assets": [],
+    }
+    return library, project, slides
 
 
 class RecognitionPipelineTests(unittest.TestCase):
@@ -251,7 +290,10 @@ class RecognitionPipelineTests(unittest.TestCase):
         result = apply_import_page_naming(library, project)
 
         slide = project["slides"][0]
-        self.assertEqual(result, {"memory": 1, "pending": 0})
+        self.assertEqual(result["memory"], 1)
+        self.assertEqual(result["pending"], 0)
+        self.assertFalse(result["automatic_saving_enabled"])
+        self.assertEqual(project["page_name_recognition"]["batch_id"], result["batch_id"])
         self.assertEqual(slide["classification"]["label"], "故事线-主题")
         self.assertEqual(slide["classification"]["source"], "import-memory")
         self.assertNotIn("classification_candidate", slide)
@@ -280,7 +322,10 @@ class RecognitionPipelineTests(unittest.TestCase):
         result = apply_import_page_naming(library, project)
 
         slide = project["slides"][0]
-        self.assertEqual(result, {"memory": 0, "pending": 1})
+        self.assertEqual(result["memory"], 0)
+        self.assertEqual(result["pending"], 1)
+        self.assertFalse(result["automatic_saving_enabled"])
+        self.assertTrue(result["groups"])
         self.assertEqual(slide["classification"]["label"], "待确认")
         self.assertEqual(slide["classification"].get("source"), "import-controlled")
         self.assertEqual(slide["classification_reason"], "未匹配现有分页名称")
@@ -308,9 +353,50 @@ class RecognitionPipelineTests(unittest.TestCase):
         result = apply_import_page_naming(library, project)
 
         slide = project["slides"][0]
-        self.assertEqual(result, {"memory": 0, "pending": 1})
+        self.assertEqual(result["memory"], 0)
+        self.assertEqual(result["pending"], 1)
+        self.assertFalse(result["automatic_saving_enabled"])
+        self.assertTrue(result["groups"])
         self.assertEqual(slide["classification"]["label"], "待确认")
         self.assertNotIn("classification_candidate", slide)
+
+    def test_import_page_naming_groups_unknown_pages_and_is_byte_stable(self):
+        library = {
+            "page_name_prefixes": normalize_page_name_prefixes({}),
+            "projects": [],
+            "classification_memory": [],
+            "assets": [],
+        }
+        project = {
+            "id": "new",
+            "slide_count": 2,
+            "style": "现代",
+            "slides": [
+                {
+                    "number": 1,
+                    "text": "厨房 饰品分析",
+                    "image_count": 3,
+                    "classification": {"key": "accessory", "label": "饰品分析页", "confidence": 0.86},
+                },
+                {
+                    "number": 2,
+                    "text": "厨房 饰品分析",
+                    "image_count": 3,
+                    "classification": {"key": "accessory", "label": "饰品分析页", "confidence": 0.86},
+                },
+            ],
+        }
+
+        first = apply_import_page_naming(library, project)
+        first_json = json.dumps(project, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        second = apply_import_page_naming(library, project)
+        second_json = json.dumps(project, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+        self.assertEqual(first, second)
+        self.assertEqual(first_json, second_json)
+        self.assertEqual(first["pending"], 2)
+        self.assertEqual(first["groups"][0]["slide_numbers"], [1, 2])
+        self.assertFalse(first["automatic_saving_enabled"])
 
     def test_existing_project_page_recognition_reuses_existing_names_and_preserves_user_pages(self):
         library = {
@@ -378,20 +464,227 @@ class RecognitionPipelineTests(unittest.TestCase):
         result = recognize_existing_project_page_names(library, project)
 
         slides = project["slides"]
-        self.assertEqual(result, {"memory": 1, "candidate": 1, "pending": 1, "skipped": 2})
+        self.assertEqual(result["memory"], 1)
+        self.assertEqual(result["candidate"], 0)
+        self.assertEqual(result["pending"], 2)
+        self.assertEqual(result["skipped"], 2)
+        self.assertFalse(result["automatic_saving_enabled"])
+        self.assertEqual(project["page_name_recognition"]["batch_id"], result["batch_id"])
+        self.assertTrue(project["page_name_recognition"]["groups"])
         self.assertEqual(slides[0]["classification"]["label"], "故事线-主题")
         self.assertEqual(slides[0]["classification"]["source"], "memory-label")
         self.assertEqual(slides[1]["classification"]["label"], "待确认")
-        self.assertEqual(slides[1]["classification_candidate"]["label"], "饰品分析-客厅")
-        self.assertEqual(slides[1]["classification_candidate"]["review_state"], "pending")
+        self.assertNotIn("classification_candidate", slides[1])
+        self.assertTrue(slides[1]["pending_group_id"])
         self.assertEqual(slides[2]["classification"]["label"], "待确认")
         self.assertNotIn("classification_candidate", slides[2])
+        self.assertTrue(slides[2]["pending_group_id"])
         self.assertEqual(slides[3]["classification"]["label"], "故事线-主题")
         self.assertEqual(slides[4]["classification"]["label"], "故事线-主题")
         self.assertEqual(library["classification_memory"], memory_before)
         self.assertEqual(library["page_name_prefixes"], prefixes_before)
 
-    def test_precise_unmatched_page_creates_candidate_without_formal_classification(self):
+    def test_structured_page_recognition_only_suggests_persisted_labels_and_is_byte_stable(self):
+        library = {
+            "page_name_prefixes": [
+                {"id": "render-page", "name": "效果图页", "allow_without_suffix": False},
+            ],
+            "projects": [{
+                "id": "source",
+                "slide_count": 1,
+                "slides": [{
+                    "number": 1,
+                    "classification": {"label": "效果图页-客厅", "source": "manual"},
+                    "manual_classification": True,
+                }],
+            }],
+            "classification_memory": [],
+            "assets": [],
+        }
+        project = {
+            "id": "existing",
+            "slide_count": 2,
+            "style": "现代",
+            "slides": [
+                {
+                    "number": 1,
+                    "text": "LIVING ROOM RENDER",
+                    "image_count": 1,
+                    "classification": {"key": "unknown", "label": "待确认", "source": "import-controlled"},
+                    "classification_analysis": {"key": "render", "label": "空间效果图", "confidence": 0.94},
+                },
+                {
+                    "number": 2,
+                    "text": "MASTER BEDROOM RENDER",
+                    "image_count": 1,
+                    "classification": {"key": "unknown", "label": "待确认", "source": "import-controlled"},
+                    "classification_analysis": {"key": "render", "label": "空间效果图", "confidence": 0.94},
+                },
+            ],
+        }
+
+        first = recognize_existing_project_page_names(library, project)
+        first_project_json = json.dumps(project, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        second = recognize_existing_project_page_names(library, project)
+        second_project_json = json.dumps(project, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+        self.assertFalse(first["automatic_saving_enabled"])
+        self.assertEqual(first, second)
+        self.assertEqual(first_project_json, second_project_json)
+        self.assertEqual(first["candidate"], 1)
+        self.assertEqual(first["pending"], 1)
+        self.assertEqual(project["slides"][0]["classification_candidate"]["label"], "效果图页-客厅")
+        self.assertNotIn("classification_candidate", project["slides"][1])
+        self.assertTrue(project["slides"][1]["pending_group_id"])
+
+    def test_save_page_name_group_applies_one_name_to_all_unchanged_members(self):
+        library, project, slides = pending_group_fixture()
+
+        result = save_page_name_group(
+            library,
+            project,
+            "pending-group-1",
+            {"expected_batch_id": "page-structure-batch-1", "prefix_id": "accessory-analysis", "suffix": "厨房"},
+        )
+
+        self.assertEqual(result["saved_slide_numbers"], [7, 10])
+        self.assertEqual(result["skipped_slide_numbers"], [])
+        self.assertTrue(all(slide["manual_classification"] for slide in slides))
+        self.assertTrue(all(slide["classification"]["label"] == "饰品分析-厨房" for slide in slides))
+        self.assertEqual(project["page_name_recognition"]["groups"], [])
+
+    def test_save_page_name_group_skips_members_changed_after_recognition(self):
+        library, project, slides = pending_group_fixture()
+        slides[1]["manual_classification"] = True
+        slides[1]["classification"] = {"key": "manual", "label": "故事线-主题", "source": "manual"}
+
+        result = save_page_name_group(
+            library,
+            project,
+            "pending-group-1",
+            {"expected_batch_id": "page-structure-batch-1", "prefix_id": "accessory-analysis", "suffix": "厨房"},
+        )
+
+        self.assertEqual(result["saved_slide_numbers"], [7])
+        self.assertEqual(result["skipped_slide_numbers"], [10])
+        self.assertEqual(slides[0]["classification"]["label"], "饰品分析-厨房")
+        self.assertEqual(slides[1]["classification"]["label"], "故事线-主题")
+        self.assertEqual(project["page_name_recognition"]["groups"][0]["slide_numbers"], [10])
+
+    def test_save_page_name_group_rejects_stale_batch_and_unknown_group_without_mutation(self):
+        library, project, _ = pending_group_fixture()
+        before = json.dumps(library, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+        with self.assertRaises(PageNameRecognitionConflict):
+            save_page_name_group(
+                library,
+                project,
+                "pending-group-1",
+                {"expected_batch_id": "stale", "prefix_id": "accessory-analysis", "suffix": "厨房"},
+            )
+        with self.assertRaises(PageNameRecognitionConflict):
+            save_page_name_group(
+                library,
+                project,
+                "missing-group",
+                {"expected_batch_id": "page-structure-batch-1", "prefix_id": "accessory-analysis", "suffix": "厨房"},
+            )
+
+        self.assertEqual(json.dumps(library, ensure_ascii=False, sort_keys=True, separators=(",", ":")), before)
+
+    def test_save_page_name_group_rejects_invalid_name_without_partial_save(self):
+        library, project, slides = pending_group_fixture()
+        before = json.dumps(library, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+        with self.assertRaises(ValueError):
+            save_page_name_group(
+                library,
+                project,
+                "pending-group-1",
+                {"expected_batch_id": "page-structure-batch-1", "prefix_id": "system-created", "suffix": "厨房"},
+            )
+
+        self.assertEqual(json.dumps(library, ensure_ascii=False, sort_keys=True, separators=(",", ":")), before)
+        self.assertTrue(all(not slide.get("manual_classification") for slide in slides))
+
+    def test_save_page_name_group_skips_deleted_members(self):
+        library, project, slides = pending_group_fixture()
+        slides[1]["deleted"] = True
+
+        result = save_page_name_group(
+            library,
+            project,
+            "pending-group-1",
+            {"expected_batch_id": "page-structure-batch-1", "prefix_id": "accessory-analysis", "suffix": "厨房"},
+        )
+
+        self.assertEqual(result["saved_slide_numbers"], [7])
+        self.assertEqual(result["skipped_slide_numbers"], [10])
+        self.assertEqual(slides[0]["classification"]["label"], "饰品分析-厨房")
+        self.assertEqual(slides[1]["classification"]["label"], "待确认")
+
+    def test_page_name_group_post_route_returns_atomic_save_result(self):
+        library, project, _ = pending_group_fixture()
+        handler = object.__new__(server.AppHandler)
+        handler.path = "/api/projects/pending-project/page-name-groups/pending-group-1"
+        handler.read_json = lambda: {
+            "expected_batch_id": "page-structure-batch-1",
+            "prefix_id": "accessory-analysis",
+            "suffix": "厨房",
+        }
+        responses = []
+        handler.send_json = lambda value, status=200: responses.append((value, status))
+
+        with patch.object(server, "read_library", return_value=library), patch.object(server, "write_library") as write_library:
+            server.AppHandler.do_POST(handler)
+
+        self.assertEqual(len(responses), 1)
+        self.assertEqual(responses[0][1], 200)
+        self.assertEqual(responses[0][0]["result"]["saved_slide_numbers"], [7, 10])
+        write_library.assert_called_once_with(library)
+
+    def test_page_name_group_post_route_returns_404_for_missing_project(self):
+        handler = object.__new__(server.AppHandler)
+        handler.path = "/api/projects/missing/page-name-groups/pending-group-1"
+        handler.read_json = lambda: {}
+        responses = []
+        handler.send_json = lambda value, status=200: responses.append((value, status))
+
+        with patch.object(server, "read_library", return_value={"projects": []}), patch.object(server, "write_library") as write_library:
+            server.AppHandler.do_POST(handler)
+
+        self.assertEqual(responses[0][1], 404)
+        write_library.assert_not_called()
+
+    def test_page_name_group_post_route_returns_409_for_stale_batch(self):
+        library, _, _ = pending_group_fixture()
+        handler = object.__new__(server.AppHandler)
+        handler.path = "/api/projects/pending-project/page-name-groups/pending-group-1"
+        handler.read_json = lambda: {"expected_batch_id": "stale", "prefix_id": "accessory-analysis", "suffix": "厨房"}
+        responses = []
+        handler.send_json = lambda value, status=200: responses.append((value, status))
+
+        with patch.object(server, "read_library", return_value=library), patch.object(server, "write_library") as write_library:
+            server.AppHandler.do_POST(handler)
+
+        self.assertEqual(responses[0][1], 409)
+        write_library.assert_not_called()
+
+    def test_page_name_group_post_route_returns_400_for_invalid_name(self):
+        library, _, _ = pending_group_fixture()
+        handler = object.__new__(server.AppHandler)
+        handler.path = "/api/projects/pending-project/page-name-groups/pending-group-1"
+        handler.read_json = lambda: {"expected_batch_id": "page-structure-batch-1", "prefix_id": "system-created", "suffix": "厨房"}
+        responses = []
+        handler.send_json = lambda value, status=200: responses.append((value, status))
+
+        with patch.object(server, "read_library", return_value=library), patch.object(server, "write_library") as write_library:
+            server.AppHandler.do_POST(handler)
+
+        self.assertEqual(responses[0][1], 400)
+        write_library.assert_not_called()
+
+    def test_precise_unmatched_page_creates_pending_group_without_synthesized_name(self):
         library = {
             "classification_memory": [],
             "page_name_prefixes": normalize_page_name_prefixes({}),
@@ -411,10 +704,12 @@ class RecognitionPipelineTests(unittest.TestCase):
         result = apply_controlled_page_naming(library, project)
 
         slide = project["slides"][0]
-        self.assertEqual(result["candidate"], 1)
+        self.assertEqual(result["candidate"], 0)
+        self.assertEqual(result["pending"], 1)
+        self.assertFalse(result["automatic_saving_enabled"])
         self.assertEqual(slide["classification"]["label"], "待确认")
-        self.assertEqual(slide["classification_candidate"]["label"], "饰品分析-客厅")
-        self.assertEqual(slide["classification_candidate"]["review_state"], "pending")
+        self.assertNotIn("classification_candidate", slide)
+        self.assertTrue(slide["pending_group_id"])
         self.assertEqual(library["classification_memory"], [])
 
     def test_generic_keyword_does_not_create_candidate_without_prefix_evidence(self):
@@ -504,7 +799,11 @@ class RecognitionPipelineTests(unittest.TestCase):
 
         result = apply_controlled_page_naming(library, project)
 
-        self.assertEqual(result, {"memory": 0, "candidate": 0, "pending": 0})
+        self.assertEqual(result["memory"], 0)
+        self.assertEqual(result["candidate"], 0)
+        self.assertEqual(result["pending"], 0)
+        self.assertEqual(result["skipped"], 1)
+        self.assertFalse(result["automatic_saving_enabled"])
         self.assertEqual(project["slides"][0]["classification"]["label"], "故事线-主题")
 
     def test_approve_candidate_writes_memory_only_after_review(self):
@@ -540,6 +839,9 @@ class RecognitionPipelineTests(unittest.TestCase):
         self.assertEqual(slide["classification"]["label"], "故事线-空间定位")
         self.assertEqual(slide["classification"]["prefix_id"], "story")
         self.assertEqual(library["classification_memory"][0]["suffix"], "空间定位")
+        self.assertEqual(library["classification_memory"][0]["role"], "story")
+        self.assertTrue(library["classification_memory"][0]["title_aliases"])
+        self.assertTrue(library["classification_memory"][0]["layout_signature"])
         with self.assertRaises(ValueError):
             save_manual_page_name(
                 library,

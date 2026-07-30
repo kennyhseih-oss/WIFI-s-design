@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import math
@@ -479,6 +480,134 @@ def evaluate_page_recognition(gold_set: object, predictions: object, policy: obj
         "hard_failures": hard_failures,
         "gate_failures": gate_failures,
     }
+
+
+def _structured_predictions_document(gold_set: object, structured: object) -> tuple[dict, list[str], str | None, str | None]:
+    errors: list[str] = []
+    recognition = structured
+    if isinstance(structured, dict) and isinstance(structured.get("page_name_recognition"), dict):
+        recognition = structured["page_name_recognition"]
+    if not isinstance(recognition, dict):
+        errors.append("structured:not_object")
+        recognition = {}
+
+    version = recognition.get("version") or recognition.get("recognition_version")
+    if version != "page-structure-v1":
+        errors.append("structured:unknown_version")
+    batch_id = recognition.get("batch_id")
+    if not isinstance(batch_id, str) or not batch_id.strip():
+        errors.append("structured:missing_batch_id")
+        batch_id = None
+    else:
+        batch_id = batch_id.strip()
+    input_sha256 = recognition.get("input_sha256")
+    if not isinstance(input_sha256, str) or len(input_sha256) != 64 or any(char not in "0123456789abcdef" for char in input_sha256.lower()):
+        errors.append("structured:invalid_input_sha256")
+        input_sha256 = None
+    if recognition.get("automatic_saving_enabled") is not False:
+        errors.append("structured:automatic_saving_enabled")
+
+    predictions: list[dict] = []
+    emitted_ids: set[str] = set()
+    decisions = recognition.get("decisions")
+    if not isinstance(decisions, list):
+        errors.append("structured:invalid_decisions")
+        decisions = []
+    for index, decision in enumerate(decisions):
+        if not isinstance(decision, dict):
+            errors.append(f"structured:decision-index-{index}:unstructured")
+            continue
+        sample_id = decision.get("sample_id")
+        if not isinstance(sample_id, str) or not sample_id.strip():
+            errors.append(f"structured:decision-index-{index}:missing_sample_id")
+            continue
+        sample_id = sample_id.strip()
+        emitted_ids.add(sample_id)
+        if decision.get("decision") == "pending":
+            predictions.append({"sample_id": sample_id, "decision": "pending", "reason": decision.get("reason") or "结构化识别待确认"})
+            continue
+        if decision.get("decision") != "auto-save":
+            errors.append(f"structured:{sample_id}:invalid_decision")
+            predictions.append({"sample_id": sample_id, "decision": "pending", "reason": "结构化识别结果不完整"})
+            continue
+        decision_errors: list[str] = []
+        if not isinstance(decision.get("source"), str) or not decision.get("source", "").strip():
+            decision_errors.append(f"structured:{sample_id}:missing_source")
+        evidence = decision.get("evidence")
+        if not isinstance(evidence, list) or not evidence:
+            decision_errors.append(f"structured:{sample_id}:missing_evidence")
+        classification = decision.get("classification")
+        if not isinstance(classification, dict):
+            decision_errors.append(f"structured:{sample_id}:missing_classification")
+        else:
+            has_persisted_full_name = any(
+                isinstance(item, dict)
+                and item.get("kind") == "persisted-full-name"
+                and item.get("value") == classification.get("label")
+                for item in evidence or []
+            )
+            if not has_persisted_full_name:
+                decision_errors.append(f"structured:{sample_id}:missing_persisted_full_name")
+        errors.extend(decision_errors)
+        if decision_errors:
+            predictions.append({"sample_id": sample_id, "decision": "pending", "reason": "结构化识别结果不完整"})
+        else:
+            predictions.append({
+                "sample_id": sample_id,
+                "decision": "auto-save",
+                "classification": copy.deepcopy(classification),
+            })
+
+    groups = recognition.get("groups")
+    if not isinstance(groups, list):
+        errors.append("structured:invalid_groups")
+        groups = []
+    for index, group in enumerate(groups):
+        if not isinstance(group, dict):
+            errors.append(f"structured:group-index-{index}:unstructured")
+            continue
+        sample_ids = group.get("sample_ids")
+        if not isinstance(sample_ids, list):
+            errors.append(f"structured:group-index-{index}:missing_sample_ids")
+            continue
+        for raw_sample_id in sample_ids:
+            if not isinstance(raw_sample_id, str) or not raw_sample_id.strip():
+                errors.append(f"structured:group-index-{index}:invalid_sample_id")
+                continue
+            sample_id = raw_sample_id.strip()
+            if sample_id in emitted_ids:
+                continue
+            emitted_ids.add(sample_id)
+            predictions.append({"sample_id": sample_id, "decision": "pending", "reason": f"pending_group:{group.get('group_id') or index}"})
+
+    gold_ids = {
+        sample.get("sample_id")
+        for sample in (gold_set.get("samples") if isinstance(gold_set, dict) else [])
+        if isinstance(sample, dict) and isinstance(sample.get("sample_id"), str)
+    }
+    for sample_id in sorted(gold_ids - emitted_ids):
+        errors.append(f"structured:{sample_id}:missing_decision")
+        predictions.append({"sample_id": sample_id, "decision": "pending", "reason": "结构化识别结果缺失"})
+
+    return {
+        "schema_version": PREDICTIONS_SCHEMA_VERSION,
+        "gold_dataset_id": gold_set.get("dataset_id") if isinstance(gold_set, dict) else None,
+        "predictions": predictions,
+    }, sorted(set(errors)), batch_id, input_sha256
+
+
+def evaluate_structured_page_predictions(gold_set: object, project: object, policy: object) -> dict:
+    """Evaluate structured page recognition without enabling automatic saving."""
+    predictions, structured_errors, batch_id, input_sha256 = _structured_predictions_document(gold_set, project)
+    report = evaluate_page_recognition(gold_set, predictions, policy)
+    if structured_errors:
+        report["hard_failures"] = sorted(set(report["hard_failures"] + structured_errors))
+        report["gate_failures"] = sorted(set(report["gate_failures"] + ["gate:hard_failures_present"]))
+        report["gate_passed"] = False
+    report["structured_batch_id"] = batch_id
+    report["structured_input_sha256"] = input_sha256
+    report["automatic_saving_enabled"] = False
+    return report
 
 
 def _input_failure_report(

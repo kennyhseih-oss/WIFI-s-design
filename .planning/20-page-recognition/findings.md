@@ -1,5 +1,71 @@
 # Findings - 20 页面识别与分类记忆
 
+## 2026-07-30 Task 5 atomic group-save integration
+
+- `save_manual_page_name()` already validates the selected existing prefix/suffix, marks one slide as manual, clears system candidate metadata, and records trusted manual memory.
+- The existing recognition POST route already performs read/recognize/write under `LIBRARY_WRITE_LOCK`; the new group-save route can use the same lock and one library write.
+- Group save must validate batch, group, and selected name before mutating any slide. Deleted or newly manual members are skipped, while unchanged members are delegated to `save_manual_page_name()` and removed from the pending group.
+- Existing Python tests exercise page-name business functions directly and do not currently instantiate the HTTP handler. Task 5 will keep the core behavior in pure-function tests and add a lightweight handler test with in-memory library/read/write doubles for route/status coverage.
+- Task 5 RED: importing the new tests fails with `ImportError: cannot import name 'PageNameRecognitionConflict' from server`; this is the expected missing-interface failure before implementation.
+- Task 5 GREEN contract: `save_page_name_group(library, project, group_id, payload)` validates `expected_batch_id` and the existing page-name prefix before mutation, skips deleted/manual members, applies one user-selected name to unchanged members, updates remaining group membership, and keeps auto-save disabled. POST `/api/projects/{project_id}/page-name-groups/{group_id}` uses `LIBRARY_WRITE_LOCK`, writes once on success, and maps stale groups to 409, missing projects to 404, and invalid input to 400.
+
+## 2026-07-30 Task 6 import-time grouping
+
+- `apply_import_page_naming()` is still the legacy strict-label/count path; it reuses exact memory labels but does not return `batch_id`, `input_sha256`, `groups`, or `automatic_saving_enabled`.
+- Existing import tests cover no synthesized names and strict source labels. New RED coverage will require the structured response, stable pending groups, no prefix/memory creation, and byte-stable reruns while preserving the single import call/write boundary.
+- Task 6 GREEN contract: `apply_import_page_naming()` preserves `classification_analysis` across reruns, delegates recognition/grouping to `apply_controlled_page_naming()`, translates trusted/system sources to import-specific markers, and keeps `automatic_saving_enabled=false`; importer still performs one call before its single `write_library()`.
+
+## 2026-07-30 Task 7 strict evaluation adapter
+
+- `page_recognition_evaluation.py` already owns explicit policy validation, canonical gold/prediction/policy hashes, raw `Fraction` gate comparisons, trusted gold `target_state.manual_classification`, and non-canonical JSON hard failures. Task 7 must not duplicate thresholds or introduce defaults.
+- The adapter should consume structured decisions/groups, emit only the existing prediction schema (`auto-save` with complete persisted label or explicit `pending`), and force `automatic_saving_enabled=false` in its report path.
+- Task 7 RED: importing `evaluate_structured_page_predictions` fails because the adapter interface is not defined; this is the expected pre-implementation failure.
+- Adapter debugging root cause: the new converter calls `copy.deepcopy()` but `page_recognition_evaluation.py` imported no `copy`; the stack trace reproduced this exact `NameError` in all three auto-decision tests. `server.py` already uses the standard-library pattern.
+- Task 7 GREEN contract: `evaluate_structured_page_predictions(gold_set, project, policy)` delegates to the existing explicit-policy gate, emits canonical predictions, exposes `structured_batch_id`/`structured_input_sha256`, and forces structured schema/source/evidence/registered-full-name failures into `hard_failures` with `gate_passed=false`.
+
+## 2026-07-30 Task 8 API handoff
+
+The backend recognition response returned by `POST /api/projects/{project_id}/page-name-recognition` and the import adapter has this stable result shape (the route also returns the project):
+
+```json
+{
+  "memory": 0,
+  "candidate": 0,
+  "pending": 0,
+  "skipped": 0,
+  "batch_id": "page-structure-<sha256-prefix>",
+  "input_sha256": "<64 lowercase hex>",
+  "automatic_saving_enabled": false,
+  "groups": []
+}
+```
+
+The atomic user action is `POST /api/projects/{project_id}/page-name-groups/{group_id}` with:
+
+```json
+{
+  "expected_batch_id": "page-structure-<sha256-prefix>",
+  "prefix_id": "accessory-analysis",
+  "suffix": "客厅"
+}
+```
+
+The route validates the existing prefix and batch under `LIBRARY_WRITE_LOCK`, applies the name once to unchanged members, skips manual/deleted members, writes once on success, and returns 409/404/400 for stale group, missing project, or invalid input respectively. No system-only route creates a page type or classification memory.
+
+Final verification evidence: Python 158/158, focused structured evaluation 24/24, Tasks 4-6 recognition suite 50/50, all Node regressions 5/5, Python/JavaScript syntax checks, CLI hash check, and `git diff --check` passed. Automatic saving and production policy remain disabled; formal `workspace_data` was not read or modified.
+
+## 2026-07-30 结构化页面分类实施基线
+
+- 已确认设计：`docs/superpowers/specs/2026-07-30-structured-page-classification-design.md`。
+- 已确认实施计划：`docs/superpowers/plans/2026-07-30-structured-page-classification-plan.md`，严格执行 Tasks 1-8。
+- 00 通过双父追加提交 `5e4b430` 修复分支历史；当前 Task 20 同时包含旧 Task 20 与 `main@be02547`，文件树等于 main。
+- 第一版只生成已有完整名称候选和稳定待确认组；`automatic_saving_enabled` 固定为 false。
+- Task 80 负责共享前端生产文件；Task 20 只记录稳定 API 契约。
+- Task 4 接入点位于现有 `apply_controlled_page_naming()`、`recognize_existing_project_page_names()`、`apply_import_page_naming()` 和 `remember_manual_classification()`；现有页面识别 POST 路由已受 `LIBRARY_WRITE_LOCK` 保护。
+- 旧重识别结果只返回计数并直接挂单页候选；尚无稳定 batch/input hash、项目级 public groups 或 disabled-auto-save 字段。
+- 旧集成测试精确断言 `{"memory", "candidate", "pending", "skipped"}`，Task 4 需要有意升级该公共结果契约并同步测试。
+- 人工记忆目前保存 label/text/features/prefix/suffix；结构证据必须从人工保存页本身重算并校验，不能复制 `classification_candidate`。
+
 ## 2026-07-29 Task 20 page preview and retention-role contract
 
 - The stored-page card no longer needs a visible "查看页面与图片" action. The preview itself is the entry point; non-deleted previews expose `data-slide-preview`, `role="button"`, keyboard Enter/Space handling, and call the existing `openSlideEditor` path. Deleted-page previews remain non-interactive so restoring a page remains an explicit action.

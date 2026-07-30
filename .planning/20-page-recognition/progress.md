@@ -1,5 +1,20 @@
 # Progress - 20 页面识别与分类记忆
 
+## 2026-07-30 结构化页面分类 Tasks 1-8
+
+- 已加载 `using-superpowers`、`planning-with-files`、`executing-plans`、`test-driven-development`、`verification-before-completion`。
+- 启动检查：`task/20-page-recognition@5e4b430`，工作区干净；`main@be02547` 和旧 Task 20 `3c3da2c` 均为 HEAD 祖先。
+- 已完整读取并审查设计与实施计划；无阻塞性缺口，开始 Task 1 TDD RED。
+- Task 1 RED：`ModuleNotFoundError: page_structure_recognition`，失败原因符合预期。
+- Task 1 GREEN：目录与文本归一化测试 2/2 通过；未生成任何页面类型、细节类型或完整名称。
+- Task 2 RED：`recognize_page_structure` 导入失败，符合预期。
+- Task 2 GREEN：纯模块 4/4；章节顺序、空间继承、可选缺页、最长别名、删除/无标题/冲突降级均通过。
+- Task 3 RED：`build_pending_groups` 导入失败，符合预期。
+- Task 3 GREEN：纯模块 6/6；canonical SHA-256 稳定分组、代表页和手工证据校验通过。
+- Task 4 已核对现有后端与集成测试入口，下一步先补结构化识别、人工优先和幂等 RED。
+- Task 4 已读取完整相关函数和旧测试断言，准备写入稳定 batch/groups/auto-save-off RED。
+- Task 4 定位人工记忆断言时 PowerShell/`rg` 双引号转义导致正则 `unclosed group`；未修改代码，改用单一函数名检索。
+
 ## 2026-07-29 Task 20 page preview and retention-role work
 
 - Read the Task 20 scoped planning, governance handoff, existing page naming UI, recognition pipeline, and effect-page routing code before editing.
@@ -151,3 +166,29 @@
 - 完整 Node 回归：页面命名、taxonomy 拖拽、可访问性、性能优化、组合导出 5/5 通过；`web/app.js` 语法检查通过。
 - 提交前最终验证：Python 108/108、5 组 Node、Python/JS 检查和 `git diff --check` 全部通过；没有调用正式方案或 `workspace_data`。
 - 预期交付文件 7 个：`server.py`、`web/app.js`、2 个目标测试和 3 个 Task 20 scoped planning 文件。
+## 2026-07-30 Session recovery after platform interruption
+
+- Resumed at Task 4 only; Tasks 1-3 remain complete at commits `1f30898`, `3bf362b`, and `91a2f98`.
+- Session catch-up and `git diff --stat` agree that Task 4 production/test/planning changes are uncommitted.
+- Task 4 RED evidence was already recorded before interruption. The next action is the focused GREEN rerun after updating two obsolete assertions to the approved structured-recognition contract.
+- Recovery read attempt 1 failed because the implementation plan does not use the expected `### Task 4:` heading. No files changed; next attempt uses a literal `Task 4` heading search before slicing.
+- Remaining plan rechecked at exact Tasks 4-8 sections: Task 5 batch/group conflict safety, Task 6 import grouping and byte-stable reruns, Task 7 strict offline evaluation with auto-save disabled, and Task 8 full Python/Node/syntax/safety verification plus API handoff.
+- Task 4 GREEN: `python -m unittest test_page_structure_recognition.py test_recognition_pipeline.py -v` passed 40/40. Structured recognition now returns stable batch/hash/groups with `automatic_saving_enabled=false`, suggests only persisted full names, and preserves manual/deleted pages.
+- Planning status patch attempt 1 was rejected because PowerShell had displayed the UTF-8 Chinese row as mojibake. No partial edit occurred; retry will read the table explicitly as UTF-8 and patch its exact text.
+- Task 4 committed as `8c566ff` (`feat: integrate structured page recognition`) after focused 40/40 GREEN and staged diff checks.
+- Task 5 discovery attempt 1 used a shell-style `test_*.py` positional glob that `rg` rejects on Windows. No code changed; retry uses `rg -g 'test_*.py'` and the already located server ranges.
+- Task 5 integration points confirmed: `save_manual_page_name()` at `server.py:2768` and the locked project recognition route at `server.py:5764`. Next step is RED tests for atomic group save and HTTP status mapping.
+- Task 5 test-pattern search returned exit 1 because no existing Python test directly exercises the HTTP handler; the parallel read was cancelled. No files changed. Retry tolerates zero matches and reads the target fixture separately.
+- Task 5 fixture review complete: tests can build recognition groups through `recognize_existing_project_page_names()`, then call the wished-for group API. No production edit begins until those tests fail for the missing interfaces/route.
+- Task 5 RED observed: `python -m unittest test_recognition_pipeline.py -v` failed at import because `PageNameRecognitionConflict` is not yet defined. This confirms the test targets the missing public API.
+- Task 5 RED/GREEN route cycle complete: missing POST path first fell through to default 404; after adding the locked group route, the focused suite passed 47/47, including atomic success and 404/409/400 status mapping. `automatic_saving_enabled` remains false.
+- Task 6 discovery: import naming remains a separate legacy function at `server.py:2816`; it must be adapted to the same structured recognition response without changing the importer’s one-call/one-write behavior.
+- Task 6 GREEN: import naming now preserves the original analysis, delegates to structured recognition, returns stable groups/batch/hash with auto-save disabled, and maps sources to `import-memory`/`import-controlled`. Focused import tests passed 4/4; Tasks 4-6 joint suite passed 50/50.
+- Task 7 discovery: existing evaluation tests already cover explicit policy, canonical hashes, raw precision gates, trusted manual target state, and NaN/Infinity fail-closed behavior. Adapter work will be additive and schema-only.
+- Task 7 API confirmed: `evaluate_page_recognition(gold_set, predictions, policy)` is the sole gate; `evaluate_page_recognition_files()` handles strict JSON parsing. The new adapter must build the existing predictions document and delegate, preserving report hashes and disabled auto-save.
+- Task 7 RED observed: `python -m unittest test_page_recognition_evaluation.py -v` failed at import because `evaluate_structured_page_predictions` is missing. Tests now define the structured decision/group contract and hard-failure expectations.
+- Task 7 implementation check exposed one minimal dependency omission: adapter conversion reached `copy.deepcopy()` without importing `copy`; root cause is isolated to the new module import list.
+- Task 7 GREEN: `python -m unittest test_page_recognition_evaluation.py -v` passed 24/24. Structured decisions/groups convert to the existing schema, stable batch/input hashes are retained, unknown/incomplete/persisted-name evidence failures fail closed, and auto-save remains disabled.
+- Task 8 started: final recognition/group-save API contract is recorded in scoped findings. Remaining work is complete Python/compile/Node verification, safety audit, and final planning commit.
+- Task 8 verification complete: full Python `unittest` passed 158/158; `py_compile` passed for `server.py`, `page_structure_recognition.py`, and `page_recognition_evaluation.py`; all 5 Node regressions and `web/app.js --check` passed;脱敏 CLI gate passed with 64-character gold/predictions/policy hashes and auto-save disabled.
+- Safety audit complete: `git diff --check` passed; relative to `be02547`, only backend/evaluation modules, target tests, and Task 20 scoped planning changed. No frontend production file, formal data, dependency, generated/migration, infra/deploy, or secret path was touched.
