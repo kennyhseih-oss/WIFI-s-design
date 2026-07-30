@@ -374,3 +374,4 @@
 - Task 80 Phase 1 已改 `web/index.html`、`web/app.css`、新增背景资源与外壳测试；桌面浏览器证据可用，移动截图能力受本机工具限制，继续用无新增依赖的现有浏览器方式取证。
 - Task 20 已提交 Task 6 `8b2f111 feat: group imported pages by existing names`，目标测试 4/4；现进入 Task 7 离线黄金评测适配。
 - Task 80 Phase 1 已提交 `2198ccc feat: establish responsive workbench shell`，验证记录提交 `5e89826`；工作树干净，停在 Phase 2 门禁前。
+- 00 已无冲突合入 Task 80 Phase 1；主线 `test_workbench_shell_ui.js` 使用 bundled Node 通过，系统 PATH 缺失 `node` 已记录。
