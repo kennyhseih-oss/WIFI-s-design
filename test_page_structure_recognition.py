@@ -1,6 +1,13 @@
+import copy
 import unittest
 
-from page_structure_recognition import build_page_name_catalog, normalize_page_text, recognize_page_structure
+from page_structure_recognition import (
+    build_page_name_catalog,
+    build_pending_groups,
+    normalize_page_text,
+    recognize_page_structure,
+    validated_manual_structure_evidence,
+)
 
 
 class PageStructureRecognitionTests(unittest.TestCase):
@@ -110,6 +117,50 @@ class PageStructureRecognitionTests(unittest.TestCase):
         self.assertEqual(by_number[5]["confidence_tier"], "pending")
         self.assertEqual(by_number[6]["confidence_tier"], "pending")
         self.assertNotIn(7, by_number)
+
+    def test_pending_groups_are_stable_and_keep_different_roles_separate(self):
+        slides = [
+            {"number": 2, "text": "故事线新内容", "image_count": 2, "layout_signature": "story-two-up"},
+            {"number": 3, "text": "另一个故事线", "image_count": 2, "layout_signature": "story-two-up"},
+            {"number": 7, "text": "饰品分析", "image_count": 4, "layout_signature": "analysis-grid"},
+        ]
+        decisions = [
+            {"slide_number": 2, "chapter": "story", "role": "story", "space": "", "candidate_label": "", "evidence": [], "confidence_tier": "pending"},
+            {"slide_number": 3, "chapter": "story", "role": "story", "space": "", "candidate_label": "", "evidence": [], "confidence_tier": "pending"},
+            {"slide_number": 7, "chapter": "spaces", "role": "accessory", "space": "客厅", "candidate_label": "饰品分析-客厅", "evidence": [], "confidence_tier": "exact"},
+        ]
+
+        first = build_pending_groups(slides, decisions)
+        second = build_pending_groups(slides, decisions)
+
+        self.assertEqual(first, second)
+        self.assertEqual(first[0]["slide_numbers"], [2, 3])
+        self.assertEqual(first[0]["candidate_label"], "")
+        self.assertEqual(first[0]["representative_slide_number"], 2)
+        self.assertEqual(first[1]["slide_numbers"], [7])
+        self.assertNotEqual(first[0]["group_id"], first[1]["group_id"])
+
+    def test_manual_structure_evidence_is_validated_without_mutating_legacy_memory(self):
+        memory = {
+            "label": "效果图页-客厅",
+            "key": "manual",
+            "title_aliases": [" Living Room Render ", "Living Room Render", ""],
+            "chapter": "spaces",
+            "space": "客厅",
+            "role": "render",
+            "layout_signature": "hero-image-right",
+        }
+        before = copy.deepcopy(memory)
+
+        evidence = validated_manual_structure_evidence(memory)
+
+        self.assertEqual(memory, before)
+        self.assertEqual(evidence["title_aliases"], ["Living Room Render"])
+        self.assertEqual(evidence["chapter"], "spaces")
+        self.assertEqual(evidence["space"], "客厅")
+        self.assertEqual(evidence["role"], "render")
+        self.assertEqual(evidence["layout_signature"], "hero-image-right")
+        self.assertEqual(validated_manual_structure_evidence({"label": "封面"}), {})
 
 
 if __name__ == "__main__":

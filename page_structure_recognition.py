@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import unicodedata
 
@@ -193,3 +195,107 @@ def recognize_page_structure(slides: list[dict], catalog: dict) -> list[dict]:
         )
 
     return decisions
+
+
+def _coarse_layout_signature(slide: dict) -> str:
+    explicit = slide.get("layout_signature")
+    if isinstance(explicit, str) and explicit.strip():
+        return explicit.strip()
+    if isinstance(explicit, (dict, list)):
+        return json.dumps(explicit, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    layout_kinds = sorted({str(item).strip() for item in slide.get("layout_kinds", []) if str(item).strip()})
+    signature = {
+        "image_count": int(slide.get("image_count", 0) or 0),
+        "layout_kinds": layout_kinds,
+    }
+    return json.dumps(signature, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def build_pending_groups(slides: list[dict], decisions: list[dict]) -> list[dict]:
+    slides_by_number = {
+        int(slide.get("number", 0) or 0): slide
+        for slide in slides
+        if isinstance(slide, dict) and not slide.get("deleted")
+    }
+    grouped: dict[str, dict] = {}
+    for decision in decisions:
+        if not isinstance(decision, dict) or decision.get("confidence_tier") == "manual":
+            continue
+        slide_number = int(decision.get("slide_number", 0) or 0)
+        slide = slides_by_number.get(slide_number)
+        if slide is None:
+            continue
+        layout_signature = _coarse_layout_signature(slide)
+        group_key = {
+            "candidate_label": str(decision.get("candidate_label") or ""),
+            "chapter": str(decision.get("chapter") or ""),
+            "layout_signature": layout_signature,
+            "role": str(decision.get("role") or ""),
+            "space": str(decision.get("space") or ""),
+        }
+        canonical_key = json.dumps(group_key, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        group_id = f"page-group-{hashlib.sha256(canonical_key.encode('utf-8')).hexdigest()[:20]}"
+        group = grouped.setdefault(
+            group_id,
+            {
+                "group_id": group_id,
+                "chapter": group_key["chapter"],
+                "role": group_key["role"],
+                "space": group_key["space"],
+                "candidate_label": group_key["candidate_label"],
+                "representative_slide_number": slide_number,
+                "slide_numbers": [],
+                "evidence_summary": {
+                    "evidence_kinds": [],
+                    "layout_signature": layout_signature,
+                },
+            },
+        )
+        group["slide_numbers"].append(slide_number)
+        evidence_kinds = {
+            str(item.get("kind") or "")
+            for item in decision.get("evidence", [])
+            if isinstance(item, dict) and str(item.get("kind") or "")
+        }
+        group["evidence_summary"]["evidence_kinds"] = sorted(
+            set(group["evidence_summary"]["evidence_kinds"]) | evidence_kinds
+        )
+
+    groups = []
+    for group in grouped.values():
+        group["slide_numbers"] = sorted(set(group["slide_numbers"]))
+        group["representative_slide_number"] = group["slide_numbers"][0]
+        groups.append(group)
+    return sorted(groups, key=lambda item: (item["representative_slide_number"], item["group_id"]))
+
+
+def validated_manual_structure_evidence(memory: dict) -> dict:
+    if not isinstance(memory, dict):
+        return {}
+    result = {}
+    aliases = memory.get("title_aliases")
+    if isinstance(aliases, list):
+        validated_aliases = []
+        seen = set()
+        for alias in aliases:
+            value = str(alias or "").strip()
+            normalized = normalize_page_text(value)
+            if not value or normalized in seen:
+                continue
+            seen.add(normalized)
+            validated_aliases.append(value)
+        if validated_aliases:
+            result["title_aliases"] = validated_aliases
+    chapter = str(memory.get("chapter") or "").strip()
+    if chapter in CHAPTER_ORDER:
+        result["chapter"] = chapter
+    role = str(memory.get("role") or "").strip()
+    if role in ROLE_TERMS:
+        result["role"] = role
+    space = str(memory.get("space") or "").strip()
+    if space in SPACE_TERMS:
+        result["space"] = space
+    layout_signature = memory.get("layout_signature")
+    if isinstance(layout_signature, str) and layout_signature.strip():
+        result["layout_signature"] = layout_signature.strip()[:512]
+    return result
