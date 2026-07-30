@@ -1,5 +1,24 @@
 # Findings - 20 页面识别与分类记忆
 
+## 2026-07-30 页面识别有效性返工基线
+
+- 00 提供正式只读证据：当前识别结果为 49 pending、38 groups、0 candidate groups；Task 20 不读取该正式数据或其备份。
+- 已安全快进：`task/20-page-recognition` 从 `1464aa8` 通过 `git merge --ff-only main` 到 `4b18890`；无 rebase/reset/强推，worktree 干净。
+- 已批准的最小设计：固定 `allow_without_suffix` 标签允许跨空间 fallback；空间目录来自已持久化 suffix 与受控别名；role/space 先看标题区，分析 key 仅作缺少标题时的受控 role 证据；候选仍必须唯一映射到已持久化完整名称。
+- Current catalog stores fixed `allow_without_suffix` names only at `(role, "")`; a render decision with `客厅/主卧/卫生间` therefore cannot retrieve the persisted fixed `效果图页`.
+- Current `SPACE_TERMS` is a static six-space table and label suffixes are reduced through it. Persisted suffixes such as `多功能室/次卧室/女孩房/衣帽间` become empty space keys and can collide into ambiguity.
+- Current recognizer uses `title or text`; when `title` is absent it semantically scans the entire body, so a later `living room` phrase can outrank a page-head `CLOAKROOM`. `classification_analysis.key/confidence` is not used.
+- `build_pending_groups()` already exposes the required stable fields: `group_id/chapter/role/space/candidate_label/representative_slide_number/slide_numbers/evidence_summary`; this public shape must remain unchanged.
+- Pure-module RED produced exactly three expected failures: fixed render candidates were all empty; dynamic persisted spaces failed for `多功能室/女孩房/衣帽间`; and page-head `CLOAKROOM` plus high-confidence analysis role produced no candidate. Unknown-space/low-confidence cases and the group-field guard already pass.
+- Server adapter passes catalog decisions directly into `build_pending_groups()` and keeps auto-save false. `apply_controlled_page_naming()` excludes manual/deleted slides from candidate mutation, so one in-memory integration fixture can verify candidate groups, unknown pending, manual protection, and the unchanged group schema without any formal data.
+- GREEN design result: `fixed_labels_by_role` contains only unique persisted fixed labels; `space_terms` is assembled from persisted suffixes plus controlled aliases; title matches use earliest evidence; analysis role requires confidence at least 0.8; candidate lookup never synthesizes a label.
+- Canonical recognition input now includes explicit `title/title_lines`, preventing different title evidence from sharing an input hash. The group response fields are unchanged.
+- Joint regression exposed a context leak: when only `客厅` is persisted, an unrecognized `MASTER BEDROOM` heading does not reset `current_space`, so the next render is incorrectly mapped back to `效果图页-客厅`. Space-boundary recognition must be broader than persisted candidate mappings.
+- Refined invariant: controlled aliases and explicit unknown room headings may establish/reset context, but candidate lookup remains exclusively in persisted `labels_by_role_space` or a unique persisted fixed label.
+- Boundary RED: after a persisted `LIVING ROOM` collage, `STUDY ROOM` incorrectly inherited `客厅` and produced `方案拼贴-客厅`.
+- Boundary GREEN: all controlled aliases are available for context detection; persisted suffixes extend that directory; explicit unknown room/房/室 headings create a non-candidate boundary. Candidate lookup remains unchanged and persisted-only.
+- Final safety review: no candidate path constructs a label; ambiguous fixed-role labels remain unavailable; manual/deleted protection and `automatic_saving_enabled=false` remain in the existing server adapter; the group API field set is unchanged.
+
 ## 2026-07-30 Task 5 atomic group-save integration
 
 - `save_manual_page_name()` already validates the selected existing prefix/suffix, marks one slide as manual, clears system candidate metadata, and records trusted manual memory.

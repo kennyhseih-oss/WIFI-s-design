@@ -13,6 +13,15 @@
 | 7. Strict evaluation adapter | complete | 结构化结果接现有显式 policy 门禁 |
 | 8. Verification/handoff | complete | 全量验证、API 契约和安全审计 |
 
+## 2026-07-30 页面识别有效性返工
+
+| Item | Status | Scope |
+| --- | --- | --- |
+| Baseline sync | complete | `git merge --ff-only main` 到 `4b18890`，不改写历史 |
+| Catalog/title evidence RED | complete | 固定标签 fallback、动态空间目录、标题优先与分析证据 |
+| Minimal recognition fix | complete | 只使用已持久化名称，未知仍待确认 |
+| Full verification/handoff | complete | Python/Node/编译/安全审计/TASK_COMPLETE |
+
 边界：不修改 `web/app.js`/`web/app.css`，不访问正式 `workspace_data`，不新增依赖，不启用 `system-auto`。
 
 ## Goal
