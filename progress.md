@@ -375,3 +375,7 @@
 - Task 20 已提交 Task 6 `8b2f111 feat: group imported pages by existing names`，目标测试 4/4；现进入 Task 7 离线黄金评测适配。
 - Task 80 Phase 1 已提交 `2198ccc feat: establish responsive workbench shell`，验证记录提交 `5e89826`；工作树干净，停在 Phase 2 门禁前。
 - 00 已无冲突合入 Task 80 Phase 1；主线 `test_workbench_shell_ui.js` 使用 bundled Node 通过，系统 PATH 缺失 `node` 已记录。
+- Task 20 Task 7 适配器已修复标准库导入，当前 24 项中 23 项通过；剩余失败已定位为缺失持久化完整名称证据，按 fail-closed 契约补一致性校验，不放宽门禁。
+- Task 20 已提交 `8e6c168` 并无冲突合入主线；范围审计仅含识别后端、评测/流程测试和 scoped planning。
+- 主线集成回归：bundled Python `unittest discover` 158/158；Node `test_*.js` 6/6；`server.py`、`page_structure_recognition.py`、`page_recognition_evaluation.py` 编译通过。
+- Task 90 已收到含 Task 20/80 的最新 main，开始唯一允许的后端性能 GREEN patch。
