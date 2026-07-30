@@ -331,3 +331,6 @@
 - Task 20 与 Task 80 当前并行范围互不写同一业务文件：Task 20 设计文档由 00 固化，Task 80 在独立 scoped planning 中产出 UI 方案；实施阶段再按文件边界协调。
 - 已把用户提供的背景图备份到 `I:\Codex镜像\codex临时文件\mur-design-ui-assets\20260730\bronze-texture-background.png`；源/备份 SHA-256 均为 `C6F745B75A282B0E034BD9284B8DFA7FBC932DC57E0A4EE29B8CDCF15BF77F6A`，Task 80 已收到稳定路径。
 - 已把“增加每个按键反馈速度”的需求转交现有 Task 90 长期线程；Task 90 使用 `performance`，先提交真实基线、瓶颈和文件范围，不与 Task 20/80 并发修改共享前端文件。
+- 用户已授权 00 代为审阅页面分类设计并按真实使用持续迭代；不再等待一次性完美设计。
+- 已新增 `docs/superpowers/plans/2026-07-30-structured-page-classification-plan.md`，把 Task 20 拆为现有名称目录、章节/空间状态机、待确认分组、后端集成、原子整组保存、导入触发、评测门禁和完整验证八个 TDD 任务。
+- 计划明确 Task 20 暂不修改 `web/app.js`/`web/app.css`，待 API 稳定后交给 Task 80，实现期间与 Task 90 保持共享文件隔离。
