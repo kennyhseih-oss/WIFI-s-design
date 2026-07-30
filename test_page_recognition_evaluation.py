@@ -9,6 +9,7 @@ from pathlib import Path
 from page_recognition_evaluation import (
     evaluate_page_recognition,
     evaluate_page_recognition_files,
+    evaluate_structured_page_predictions,
     main,
     policy_sha256,
 )
@@ -19,6 +20,43 @@ FIXTURE_DIR = Path(__file__).parent / "test_fixtures" / "page_recognition_evalua
 
 def load_fixture(name):
     return json.loads((FIXTURE_DIR / name).read_text(encoding="utf-8"))
+
+
+def structured_fixture():
+    return {
+        "version": "page-structure-v1",
+        "batch_id": "page-structure-test-batch",
+        "input_sha256": "a" * 64,
+        "automatic_saving_enabled": False,
+        "decisions": [
+            {
+                "sample_id": "gold-001",
+                "decision": "auto-save",
+                "classification": {
+                    "prefix_id": "story",
+                    "suffix": "空间定位",
+                    "label": "故事线-空间定位",
+                },
+                "source": "system-structured",
+                "evidence": [{"kind": "persisted-full-name", "value": "故事线-空间定位"}],
+            },
+            {
+                "sample_id": "gold-003",
+                "decision": "auto-save",
+                "classification": {
+                    "prefix_id": "render-page",
+                    "suffix": "",
+                    "label": "效果图页",
+                },
+                "source": "system-structured",
+                "evidence": [{"kind": "persisted-full-name", "value": "效果图页"}],
+            },
+        ],
+        "groups": [
+            {"group_id": "pending-2", "sample_ids": ["gold-002"]},
+            {"group_id": "pending-4", "sample_ids": ["gold-004"]},
+        ],
+    }
 
 
 class PageRecognitionEvaluationTests(unittest.TestCase):
@@ -323,6 +361,54 @@ class PageRecognitionEvaluationTests(unittest.TestCase):
 
         self.assertEqual(policy_sha256(self.policy), policy_sha256(reordered))
         self.assertEqual(len(policy_sha256(self.policy)), 64)
+
+    def test_structured_adapter_converts_decisions_and_groups_with_stable_hashes(self):
+        report = evaluate_structured_page_predictions(self.gold_set, structured_fixture(), self.policy)
+
+        self.assertTrue(report["gate_passed"])
+        self.assertFalse(report["automatic_saving_enabled"])
+        self.assertEqual(report["metrics"]["auto_save_count"], 2)
+        self.assertEqual(report["metrics"]["pending_count"], 2)
+        self.assertEqual(report["structured_batch_id"], "page-structure-test-batch")
+        self.assertEqual(report["structured_input_sha256"], "a" * 64)
+        self.assertEqual(len(report["predictions_sha256"]), 64)
+
+    def test_structured_adapter_unknown_full_name_fails_closed(self):
+        structured = structured_fixture()
+        structured["decisions"][0]["classification"]["suffix"] = "未注册空间"
+        structured["decisions"][0]["classification"]["label"] = "故事线-未注册空间"
+
+        report = evaluate_structured_page_predictions(self.gold_set, structured, self.policy)
+
+        self.assertFalse(report["gate_passed"])
+        self.assertIn("structured:gold-001:missing_persisted_full_name", report["hard_failures"])
+        self.assertFalse(report["automatic_saving_enabled"])
+
+    def test_structured_adapter_incomplete_decision_is_pending_and_hard_failure(self):
+        structured = structured_fixture()
+        structured["decisions"][0].pop("evidence")
+
+        report = evaluate_structured_page_predictions(self.gold_set, structured, self.policy)
+
+        self.assertFalse(report["gate_passed"])
+        self.assertEqual(report["metrics"]["auto_save_count"], 1)
+        self.assertIn("structured:gold-001:missing_evidence", report["hard_failures"])
+        self.assertFalse(report["automatic_saving_enabled"])
+
+    def test_structured_adapter_missing_policy_and_zero_auto_save_fail_closed(self):
+        structured = structured_fixture()
+        structured["decisions"] = []
+        structured["groups"] = [
+            {"group_id": "pending-all", "sample_ids": ["gold-001", "gold-002", "gold-003", "gold-004"]}
+        ]
+
+        report = evaluate_structured_page_predictions(self.gold_set, structured, None)
+
+        self.assertFalse(report["gate_passed"])
+        self.assertEqual(report["metrics"]["auto_save_count"], 0)
+        self.assertIn("gate:zero_auto_save_denominator", report["gate_failures"])
+        self.assertIn("policy:not_object", report["hard_failures"])
+        self.assertFalse(report["automatic_saving_enabled"])
 
     def test_non_finite_policy_value_fails_with_a_strict_json_report(self):
         policy = copy.deepcopy(self.policy)
