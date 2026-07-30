@@ -66,3 +66,11 @@
 ## 下一步
 
 Phase 1 已完成并提交；当前停在 Phase 2 Task 4 门禁，等待 Task 20 API 契约和 00 的 `web/app.js` 独占授权。不得开始 Phase 2。
+# 页面识别分组 UI（当前实施）
+
+- [x] 核对并安全快进到 `main@4b18890`
+- [x] 冻结分组读取、渲染与整组保存的前端契约
+- [x] TDD：新增分组 UI RED 测试
+- [x] 实现琥珀色汇总、分组编辑、整组保存与错误状态
+- [x] 完成 Node/语法/桌面/390px/边界验证
+- [x] 更新 scoped planning、提交并发送 `TASK_COMPLETE`

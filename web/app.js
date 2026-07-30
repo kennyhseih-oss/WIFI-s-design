@@ -192,9 +192,79 @@ function pageNameControlsHtml(project, slide, prefixes = pageNamePrefixes(), mem
   const label = slide?.classification?.label || "待确认";
   const statusClass = status === "已保存" ? "is-confirmed" : "is-pending";
   const saved = status === "已保存";
+  if (!saved && slide?.pending_group_id) {
+    const pendingLabel = slide?.classification_candidate?.label || label;
+    return `<div class="page-name-summary"><div class="classification-pill is-pending">${escapeHtml(pendingLabel)} <span>分组待确认</span></div></div>`;
+  }
   const editorId = `page-name-editor-${String(project?.id || "project").replace(/[^a-zA-Z0-9_-]/g, "-")}-${Number(slide?.number) || 0}`;
   const editButton = saved ? `<button class="edit-slide-classification" type="button" aria-expanded="false" aria-controls="${escapeHtml(editorId)}">编辑分类</button>` : "";
   return `<div class="page-name-summary"><div class="classification-pill ${statusClass}">${escapeHtml(label)} <span>${status}</span></div>${editButton}</div>${pageNameEditorHtml(slide, prefixes, memory, project?.id || "", slide?.number || 0, saved)}`;
+}
+
+function pageNumberRangeLabel(values) {
+  const numbers = [...new Set((Array.isArray(values) ? values : []).map(Number).filter((value) => Number.isInteger(value) && value > 0))].sort((left, right) => left - right);
+  if (!numbers.length) return "页码待确认";
+  const ranges = [];
+  let start = numbers[0];
+  let end = numbers[0];
+  for (const number of numbers.slice(1)) {
+    if (number === end + 1) {
+      end = number;
+      continue;
+    }
+    ranges.push(start === end ? `${start}` : `${start}-${end}`);
+    start = number;
+    end = number;
+  }
+  ranges.push(start === end ? `${start}` : `${start}-${end}`);
+  return `第 ${ranges.join("、")} 页`;
+}
+
+function pageNameRecognitionStatusText(recognition) {
+  const groups = Array.isArray(recognition?.groups) ? recognition.groups : [];
+  const pendingPages = new Set();
+  groups.forEach((group) => (group?.slide_numbers || []).forEach((number) => {
+    const normalized = Number(number);
+    if (Number.isInteger(normalized) && normalized > 0) pendingPages.add(normalized);
+  }));
+  if (groups.length || pendingPages.size) return `已分组 ${groups.length} 组，${pendingPages.size} 页待确认`;
+  return "当前没有待确认页面";
+}
+
+function pageNameGroupEditorHtml(group, prefixes = pageNamePrefixes(), memory = pageClassificationMemory(), projectId = "", batchId = "") {
+  const candidateLabel = String(group?.candidate_label || "").trim();
+  const parts = splitPageName(candidateLabel, prefixes);
+  const selectedPrefix = prefixes.find((item) => String(item.id) === parts.prefixId);
+  const fixed = Boolean(selectedPrefix?.allow_without_suffix);
+  const roleLabels = {
+    cover: "封面", story: "故事线", plan: "平面分析", render: "空间效果",
+    collage: "软装拼贴", accessory: "饰品分析", brand: "品牌分析", back: "结尾",
+  };
+  const chapterLabels = { cover: "封面", story: "故事", plan: "平面", spaces: "空间", back: "结尾" };
+  const recognizedType = selectedPrefix?.name || roleLabels[String(group?.role || "")] || "待确认";
+  const space = String(group?.space || "").trim() || "待确认";
+  const chapter = chapterLabels[String(group?.chapter || "")] || "待确认";
+  const options = `<option value="" ${parts.prefixId ? "" : "selected"}>选择页面类型</option>${prefixes.map((item) => `<option value="${escapeHtml(item.id)}" ${String(item.id) === parts.prefixId ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}`;
+  const suffixOptions = pageNameSuffixOptionsHtml(parts.prefixId, parts.suffix, prefixes, memory);
+  return `<div class="page-name-group-content"><div class="page-name-group-facts"><div><span>页面类型</span><strong>${escapeHtml(recognizedType)}</strong></div><div><span>空间</span><strong>${escapeHtml(space)}</strong></div><div><span>候选完整名称</span><strong>${escapeHtml(candidateLabel || "待确认")}</strong></div><div><span>章节</span><strong>${escapeHtml(chapter)}</strong></div></div><div class="page-name-group-editor ${fixed ? "is-fixed" : ""}" data-page-name-group-editor data-project="${escapeHtml(projectId)}" data-group="${escapeHtml(group?.group_id || "")}" data-batch="${escapeHtml(batchId)}"><label><span>页面类型</span><select class="page-name-group-prefix-select" name="page-name-group-type" aria-label="页面类型">${options}</select></label><label class="page-name-group-existing-detail" ${fixed ? "hidden" : ""}><span>已有细节类型</span><select class="page-name-group-suffix-select" name="page-name-group-existing-detail" aria-label="已有细节类型" ${fixed ? "disabled" : ""}>${suffixOptions}</select></label><label class="page-name-group-new-detail" ${fixed ? "hidden" : ""}><span>新建或编辑细节类型</span><input class="page-name-group-suffix-input" name="page-name-group-detail" type="text" value="${escapeHtml(parts.suffix)}" placeholder="新建或编辑细节类型…" aria-label="新建或编辑细节类型" autocomplete="off" ${fixed ? "disabled" : ""}></label><div class="page-name-group-action"><button class="save-page-name-group" type="button">保存整组</button><p class="page-name-group-error" role="alert" hidden></p></div></div></div>`;
+}
+
+function pageNameGroupsHtml(project, prefixes = pageNamePrefixes(), memory = pageClassificationMemory()) {
+  const recognition = project?.page_name_recognition || {};
+  const groups = Array.isArray(recognition.groups) ? recognition.groups.filter((group) => Array.isArray(group?.slide_numbers) && group.slide_numbers.length) : [];
+  if (!groups.length) return "";
+  const pendingPages = new Set(groups.flatMap((group) => group.slide_numbers.map(Number).filter((number) => Number.isInteger(number) && number > 0)));
+  const slides = new Map((project.slides || []).map((slide) => [Number(slide.number), slide]));
+  const cards = groups.map((group) => {
+    const representativeNumber = Number(group.representative_slide_number || group.slide_numbers[0]);
+    const representative = slides.get(representativeNumber);
+    const memberCount = new Set(group.slide_numbers.map(Number)).size;
+    const preview = representative?.preview_url
+      ? `<img src="${escapeHtml(representative.preview_url)}" alt="第 ${representativeNumber} 页代表页预览" width="480" height="270" loading="lazy">`
+      : `<span>第 ${representativeNumber || "?"} 页</span>`;
+    return `<article class="page-name-group-card" data-page-name-group="${escapeHtml(group.group_id || "")}"><button class="page-name-group-preview" type="button" data-slide-preview data-project="${escapeHtml(project.id || "")}" data-slide="${representativeNumber}" aria-label="查看第 ${representativeNumber} 页代表页">${preview}</button><div class="page-name-group-body"><div class="page-name-group-heading"><div><span>${escapeHtml(pageNumberRangeLabel(group.slide_numbers))}</span><strong>${memberCount} 个页面</strong></div><span class="page-name-group-badge">待确认</span></div>${pageNameGroupEditorHtml(group, prefixes, memory, project.id || "", recognition.batch_id || "")}</div></article>`;
+  }).join("");
+  return `<section id="pageNameGroups" class="page-name-groups" tabindex="-1" aria-labelledby="pageNameGroupsTitle"><div class="page-name-groups-summary" role="status" aria-live="polite" aria-atomic="true"><div><span class="section-kicker">页面识别</span><h3 id="pageNameGroupsTitle">待确认页面分组</h3><p>确认一次即可保存整组页面，已人工保存的页面不会出现在这里。</p></div><div class="page-name-groups-count"><strong>${groups.length} 组</strong><span>${pendingPages.size} 页待确认</span></div></div><div class="page-name-group-list">${cards}</div></section>`;
 }
 
 function togglePageNameEditor(button) {
@@ -363,10 +433,23 @@ function updateStats() {
   const assets = visibleAssets();
   const slides = projects.reduce((sum, project) => sum + (project.slide_count || 0), 0);
   const styles = new Set(projects.map((project) => project.style).filter(Boolean));
+  const pendingPageNumbers = new Set();
+  projects.forEach((project) => {
+    const projectId = String(project.id || "");
+    const groups = Array.isArray(project.page_name_recognition?.groups) ? project.page_name_recognition.groups : [];
+    groups.forEach((group) => (group.slide_numbers || []).forEach((number) => {
+      const normalized = Number(number);
+      if (Number.isInteger(normalized) && normalized > 0) pendingPageNumbers.add(`${projectId}:${normalized}`);
+    }));
+  });
   $("#projectCount").textContent = projects.length;
   $("#assetCount").textContent = assets.length;
   $("#slideCount").textContent = slides;
   $("#styleCount").textContent = styles.size;
+  $("#pendingPageCount").textContent = pendingPageNumbers.size;
+  const pendingTask = $("#pendingPageTask");
+  pendingTask.disabled = pendingPageNumbers.size === 0;
+  pendingTask.setAttribute("aria-label", pendingPageNumbers.size ? `查看 ${pendingPageNumbers.size} 个待确认页面` : "当前没有待确认页面");
 }
 
 function recognitionLabel(project) {
@@ -574,7 +657,8 @@ function openProject(projectId) {
   const displaySlides = [...(project.slides || [])].sort((left, right) => Number(left.number) - Number(right.number));
   const deletedSlideCount = displaySlides.filter((slide) => slide.deleted).length;
   const pageNameRecognitionState = state.pageNameRecognition.projectId === projectId ? state.pageNameRecognition.status : "idle";
-  const pageNameRecognitionLabel = pageNameRecognitionState === "running" ? "正在识别页面类型…" : pageNameRecognitionState === "completed" ? "识别完成" : pageNameRecognitionState === "failed" ? "识别失败，重试" : "识别页面类型";
+  const pendingPageNameGroups = Array.isArray(project.page_name_recognition?.groups) ? project.page_name_recognition.groups : [];
+  const pageNameRecognitionLabel = pageNameRecognitionState === "running" ? "正在识别页面类型…" : pageNameRecognitionState === "failed" ? "识别失败，重试" : pendingPageNameGroups.length ? `待确认 ${pendingPageNameGroups.length} 组` : "识别页面类型";
   const pageNameRecognitionBusy = pageNameRecognitionState === "running";
   const templateRecognition = project.template_recognition || {};
   const templateRecognitionDone = templateRecognition.status === "completed";
@@ -616,6 +700,7 @@ function openProject(projectId) {
     ${storageModeSectionHtml(project)}
     ${recognitionSection}
     <div class="stored-pages-heading"><div><span class="section-kicker">已储存页面</span><h3>原方案页面</h3></div><div class="stored-pages-heading-actions">${deletedSlideCount ? `<span class="deleted-page-summary">已删除 ${deletedSlideCount} 页，可在原位置恢复</span>` : ""}<button id="recognizePageNames" class="ghost-button" type="button" aria-busy="${pageNameRecognitionBusy ? "true" : "false"}" ${pageNameRecognitionBusy ? "disabled" : ""}>${pageNameRecognitionLabel}</button><button id="managePagePrefixes" class="ghost-button" type="button">管理页面类型</button></div></div>
+    ${pageNameGroupsHtml(project)}
     <div class="slide-list">${displaySlides.map((slide) => `<article class="slide-card ${slide.deleted ? "is-deleted" : ""}" data-slide-card="${slide.number}" tabindex="-1">
       <div class="slide-preview ${slide.deleted ? "" : "is-clickable"}" ${slide.deleted ? "" : `data-slide-preview data-project="${project.id}" data-slide="${slide.number}" role="button" tabindex="0" aria-label="查看第 ${slide.number} 页与图片"`}>${slide.preview_url ? `<img src="${slide.preview_url}" alt="第 ${slide.number} 页预览">` : `<span>第 ${slide.number} 页</span>`}${slide.deleted ? `<span class="deleted-page-badge">已删除</span>` : ""}</div>
       <div class="slide-info"><div class="slide-number">第 ${slide.number} 页</div>${slide.deleted ? `<div class="classification-pill">${escapeHtml(slide.classification?.label || "待确认")} <span>${pageNameStatus(slide)}</span></div><div class="slide-deleted-note">页面仍保留原页码；恢复页面不会恢复已排除图片。</div>` : pageNameControlsHtml(project, slide)}<p>${escapeHtml(slide.text || "未提取到文字")}</p><div class="slide-meta">图片 ${slide.image_count || 0} 张</div><div class="slide-actions">${slide.deleted ? `<button class="restore-slide-page" data-project="${project.id}" data-slide="${slide.number}" type="button">恢复页面</button>` : `<button class="slide-recognize" data-project="${project.id}" data-slide="${slide.number}" type="button">补识别本页</button><button class="delete-slide-page" data-project="${project.id}" data-slide="${slide.number}" type="button">删除页面</button>`}</div></div>
@@ -633,6 +718,21 @@ function openProject(projectId) {
       event.preventDefault();
       open();
     });
+  });
+  $$('[data-page-name-group-editor]').forEach((editor) => {
+    const typeSelect = editor.querySelector('.page-name-group-prefix-select');
+    const existingDetail = editor.querySelector('.page-name-group-suffix-select');
+    const detailInput = editor.querySelector('.page-name-group-suffix-input');
+    const saveButton = editor.querySelector('.save-page-name-group');
+    typeSelect.addEventListener('change', () => updatePageNameGroupEditorFields(editor, true));
+    existingDetail.addEventListener('change', () => {
+      if (existingDetail.value) detailInput.value = existingDetail.value;
+    });
+    saveButton.addEventListener('click', () => savePageNameGroup(editor, saveButton));
+    detailInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') savePageNameGroup(editor, saveButton);
+    });
+    updatePageNameGroupEditorFields(editor);
   });
   $$(".slide-recognize").forEach((button) => button.addEventListener("click", () => startSlideRecognition(button.dataset.project, Number(button.dataset.slide), button)));
   $$(".delete-slide-page").forEach((button) => button.addEventListener("click", () => deleteProjectSlide(button.dataset.project, Number(button.dataset.slide))));
@@ -719,7 +819,8 @@ async function recognizeProjectPageNames() {
     state.pageNameRecognition = { projectId, status: "completed", error: "", result: data.result || null };
     openProject(projectId);
     const result = data.result || {};
-    setStatus(`页面类型识别完成：复用 ${result.memory || 0} 页，${result.pending || 0} 页待确认`, "success");
+    const summary = pageNameRecognitionStatusText(result);
+    setStatus(summary, Array.isArray(result.groups) && result.groups.length ? "" : "success");
   } catch (error) {
     state.pageNameRecognition = { projectId, status: "failed", error: error.message, result: null };
     button.disabled = false;
@@ -747,6 +848,90 @@ function updatePageNameEditorFields(editor, clearSuffix = false) {
   }
   if (clearSuffix) suffixInput.value = "";
   suffixSelect.innerHTML = pageNameSuffixOptionsHtml(prefixSelect.value, suffixInput.value);
+}
+
+function updatePageNameGroupEditorFields(editor, clearSuffix = false) {
+  const typeSelect = editor.querySelector('.page-name-group-prefix-select');
+  const existingDetailRow = editor.querySelector('.page-name-group-existing-detail');
+  const existingDetail = editor.querySelector('.page-name-group-suffix-select');
+  const newDetailRow = editor.querySelector('.page-name-group-new-detail');
+  const detailInput = editor.querySelector('.page-name-group-suffix-input');
+  const selectedType = pageNamePrefixes().find((item) => String(item.id) === String(typeSelect.value));
+  const fixed = Boolean(selectedType?.allow_without_suffix);
+  editor.classList.toggle('is-fixed', fixed);
+  existingDetailRow.hidden = fixed;
+  existingDetail.disabled = fixed || !selectedType;
+  newDetailRow.hidden = fixed;
+  detailInput.disabled = fixed || !selectedType;
+  if (fixed) {
+    existingDetail.innerHTML = '<option value="">固定名称无需细节类型</option>';
+    detailInput.value = '';
+    return;
+  }
+  if (clearSuffix) detailInput.value = '';
+  existingDetail.innerHTML = pageNameSuffixOptionsHtml(typeSelect.value, detailInput.value);
+}
+
+async function savePageNameGroup(editor, button) {
+  const projectId = editor.dataset.project;
+  const groupId = editor.dataset.group;
+  const batchId = editor.dataset.batch;
+  const typeSelect = editor.querySelector('.page-name-group-prefix-select');
+  const detailInput = editor.querySelector('.page-name-group-suffix-input');
+  const inlineError = editor.querySelector('.page-name-group-error');
+  let pageName;
+  try {
+    pageName = buildPageNamePayload(typeSelect.value, detailInput.value);
+  } catch (error) {
+    inlineError.textContent = error.message;
+    inlineError.hidden = false;
+    setStatus(error.message, 'error');
+    (typeSelect.value ? detailInput : typeSelect).focus();
+    return;
+  }
+  inlineError.hidden = true;
+  inlineError.textContent = '';
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  button.textContent = '正在保存…';
+  try {
+    const response = await fetch(`/api/projects/${projectId}/page-name-groups/${encodeURIComponent(groupId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expected_batch_id: batchId, ...pageName }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || (response.status === 409 ? '页面识别结果已变化，请重新识别' : '页面分组保存失败，请检查分类后重试'));
+    if (data.project) {
+      const projectIndex = state.library.projects.findIndex((item) => item.id === projectId);
+      if (projectIndex >= 0) state.library.projects[projectIndex] = data.project;
+    }
+    await loadLibrary(false).catch(() => {});
+    openProject(projectId);
+    const skippedCount = data.result?.skipped_slide_numbers?.length || 0;
+    if (skippedCount) setStatus(`${skippedCount}个页面状态已变化，请在刷新后的待确认分组中重新确认`, 'error');
+    else setStatus(`已保存${data.result?.saved_slide_numbers?.length || 0}个页面的整组分类`, 'success');
+  } catch (error) {
+    inlineError.textContent = error.message;
+    inlineError.hidden = false;
+    setStatus(error.message, 'error');
+    button.disabled = false;
+    button.setAttribute('aria-busy', 'false');
+    button.textContent = '保存整组';
+  }
+}
+
+function openPendingPageGroups() {
+  const projects = state.library.projects || [];
+  const activeProject = projects.find((project) => project.id === state.activeProjectId && project.page_name_recognition?.groups?.length);
+  const project = activeProject || projects.find((item) => item.page_name_recognition?.groups?.length);
+  if (!project) return;
+  openProject(project.id);
+  requestAnimationFrame(() => {
+    const groups = $('#pageNameGroups');
+    groups?.scrollIntoView({ block: 'start', behavior: 'auto' });
+    groups?.focus({ preventScroll: true });
+  });
 }
 
 async function patchSlidePageName(projectId, slideNumber, body, button, successMessage) {
@@ -2394,6 +2579,7 @@ function switchView(view) {
 $("#fileInput").addEventListener("change", (event) => selectFile(event.target.files[0]));
 $("#uploadButton").addEventListener("click", uploadFile);
 $("#refreshButton").addEventListener("click", () => loadLibrary());
+$("#pendingPageTask").addEventListener("click", openPendingPageGroups);
 $("#assetSearch").addEventListener("input", debounceAction(renderAssets));
 $("#categoryFilter").addEventListener("change", renderAssets);
 $("#pageTypeFilter").addEventListener("change", renderAssets);

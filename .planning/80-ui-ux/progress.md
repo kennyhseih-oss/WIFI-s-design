@@ -74,3 +74,20 @@
 - 代码提交已创建：`2198ccc`（responsive workbench shell）。首次提交核验命令仅因 PowerShell 未转义 `HEAD^{tree}` 失败，提交未受影响；后续改用单引号 revspec 重跑。
 - Phase 1 代码提交核验通过：7 个文件，树 `7a65db3493fec7703c20e9c2182f4ac08a993b01`，`web/app.js`/正式数据均未提交；当前仅有 planning 记录待收尾提交。
 - Phase 1 结束门禁：不进入 Phase 2 Task 4；等待 Task 20 API 契约和 00 的 `web/app.js` 独占授权。
+# 2026-07-30 页面识别分组 UI
+
+- 收到 00 的 Phase 2 独占授权与稳定 API 契约，允许修改 `web/app.js`、`web/app.css`、必要 `web/index.html`、前端测试和 Task 80 scoped planning。
+- 已核对本地 `main=4b188905bf03418c79339e0019461e6a2abe8d41`，并将 Task 80 安全快进到同一提交；未产生冲突。
+- 已确认现有前端缺少分组结果区、整组保存和 400/409 可见错误；下一步读取后端现有请求键与 Node 测试模式，先写 RED 测试。
+- 已新增 focused `test_page_group_ui.js` 契约测试。系统 PATH 无 `node`，首次执行仅验证到运行时缺失；未安装依赖，后续改用工作区 bundled Node `C:\Users\Administrator\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe`。
+- RED 已确认：bundled Node 执行失败于缺少 `pageNumberRangeLabel` helper，证明分组汇总/渲染/保存契约尚未实现。
+- GREEN 首轮通过：`test_page_group_ui.js` 通过，`node --check web/app.js` 通过。已实现琥珀色分组汇总、代表页、识别事实、页面/细节控件、整组保存、顶部计数与 400/409 可见错误。
+- 全量 Node 回归 7/7 文件通过：页面分组、逐页命名、可访问性、工作台外壳、组合导出、分类拖放、性能契约；`git diff --check` 通过。
+- 浏览器验证工具门禁：Playwright CLI 必需的 `npx` 不存在，遵守 Skill 与“不新增依赖”边界，未安装包、未重复尝试；改用现有内置浏览器做只读临时环境验证。
+- 内置浏览器桌面 1440x900：页面宽度 1425/1425、分组区 1077/1077、组内溢出 0；8 个控件均为 44px；顶部待确认计数为 3；人工保存页编辑器保持隐藏。
+- 内置浏览器移动 390x844（有效内容宽 375）：页面宽度 375/375、分组区 343/343、组内溢出 0；卡片切为单列，代表图 340x192，8 个控件均为 44px。
+- 浏览器交互：候选组 POST 返回 409 后，组内显示“页面识别批次已变化，请重新识别”，按钮恢复；无候选组选择页面类型后细节输入启用，可填写“玄关”并整组提交，409 同样可见。浏览器 error/warning 日志为空。
+- 浏览器预览使用 I 盘临时 mock 服务，验证后已关闭标签、重置视口、停止 PID 29496 并删除临时目录；未接触正式数据。
+- 首次最终允许文件审计脚本因 PowerShell 嵌套数组/路径归一化错误，把合法文件误判为越界，门禁未通过；将改为逐行 `Trim()` 并统一 `/` 后完整重跑，不重复原脚本。
+- 修正审计脚本后，新鲜门禁通过：`node --check web/app.js`、7 个 Node 测试、`git diff --check`、允许文件审计全部退出 0；未发现后端、正式数据或依赖 diff。
+- 门禁期间 main 前进到 `8030c7f`，已核对新增文件与 Task 80 无重叠；未再次合并、未修改 main，当前提交仍基于用户指定的 `4b18890`。
