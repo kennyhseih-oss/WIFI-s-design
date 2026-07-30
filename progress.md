@@ -379,3 +379,4 @@
 - Task 20 已提交 `8e6c168` 并无冲突合入主线；范围审计仅含识别后端、评测/流程测试和 scoped planning。
 - 主线集成回归：bundled Python `unittest discover` 158/158；Node `test_*.js` 6/6；`server.py`、`page_structure_recognition.py`、`page_recognition_evaluation.py` 编译通过。
 - Task 90 已收到含 Task 20/80 的最新 main，开始唯一允许的后端性能 GREEN patch。
+- Task 90 恢复检查确认 RED 与规划完整、生产文件未改；其分支待快进到 `main@32e56e4` 后进入函数级 GREEN 实现。
