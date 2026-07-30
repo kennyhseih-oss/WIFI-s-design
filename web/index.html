@@ -3,10 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171917">
   <title>Mur Design</title>
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
+  <a class="skip-link" href="#mainContent">跳到主要内容</a>
   <div class="app-shell">
     <header class="topbar">
       <div class="brand-lockup">
@@ -21,22 +23,25 @@
 
     <main class="workspace">
       <aside class="sidebar">
-        <section class="upload-panel">
-          <div class="section-kicker">方案储存</div>
-          <h1>储存新方案</h1>
-          <p>支持 PPTX、PPTM 和 PDF，原文件与提取内容保存在本机。</p>
-          <label class="field-label" for="styleInput">方案风格</label>
-          <input id="styleInput" class="text-input" type="text" placeholder="例如：法式、现代、侘寂" autocomplete="off">
-          <label class="drop-zone" for="fileInput" id="dropZone">
-            <span class="drop-icon">＋</span>
-            <strong>选择方案文件</strong>
-            <span>也可以把文件拖到这里</span>
-            <input id="fileInput" type="file" accept=".pptx,.pptm,.pdf">
-          </label>
-          <div id="selectedFile" class="selected-file hidden"></div>
-          <button id="uploadButton" class="primary-button" type="button" disabled>储存方案</button>
-          <div id="uploadStatus" class="upload-status" role="status" aria-live="polite" aria-atomic="true"></div>
-        </section>
+        <details id="uploadDisclosure" class="upload-disclosure">
+          <summary><span aria-hidden="true">＋</span><span>导入新方案</span></summary>
+          <section class="upload-panel" aria-labelledby="uploadPanelTitle">
+            <div class="section-kicker">方案储存</div>
+            <h1 id="uploadPanelTitle">储存新方案</h1>
+            <p>支持 PPTX、PPTM 和 PDF，原文件与提取内容保存在本机。</p>
+            <label class="field-label" for="styleInput">方案风格</label>
+            <input id="styleInput" class="text-input" type="text" placeholder="例如：法式、现代、侘寂" autocomplete="off">
+            <label class="drop-zone" for="fileInput" id="dropZone">
+              <span class="drop-icon">＋</span>
+              <strong>选择方案文件</strong>
+              <span>也可以把文件拖到这里</span>
+              <input id="fileInput" type="file" accept=".pptx,.pptm,.pdf">
+            </label>
+            <div id="selectedFile" class="selected-file hidden"></div>
+            <button id="uploadButton" class="primary-button" type="button" disabled>储存方案</button>
+            <div id="uploadStatus" class="upload-status" role="status" aria-live="polite" aria-atomic="true"></div>
+          </section>
+        </details>
         <nav class="side-nav" aria-label="工作区导航">
           <button class="nav-item active" type="button" data-view="overview" aria-current="page"><span aria-hidden="true">◈</span>方案储存</button>
           <button class="nav-item" type="button" data-view="assets"><span aria-hidden="true">▦</span>图片资料库</button>
@@ -46,7 +51,7 @@
         <div class="sidebar-note"><span class="note-title">资料位置</span><span>workspace_data</span></div>
       </aside>
 
-      <section class="content-area">
+      <section id="mainContent" class="content-area" tabindex="-1">
         <div class="content-heading">
           <div>
             <div class="section-kicker">工作台</div>
@@ -56,6 +61,14 @@
             <button id="refreshButton" class="ghost-button icon-button" type="button" aria-label="刷新资料库" title="刷新资料库">↻</button>
           </div>
         </div>
+
+        <section id="taskStatusBar" class="task-status-bar" aria-label="当前任务状态">
+          <button id="pendingPageTask" class="task-status-item is-pending" type="button" aria-pressed="false" disabled>
+            <span>待确认页面</span><strong id="pendingPageCount">0</strong>
+          </button>
+          <div class="task-status-item"><span>待处理图片</span><strong id="pendingAssetCount">0</strong></div>
+          <div id="deliveryTaskStatus" class="task-status-item"><span>交付状态</span><strong>未开始</strong></div>
+        </section>
 
         <section class="stat-grid" aria-label="资料库统计">
           <div class="stat-item"><span>已储存方案</span><strong id="projectCount">0</strong></div>
@@ -126,6 +139,13 @@
           <div id="compositionList" class="composition-list"></div>
         </section>
       </section>
+
+      <nav class="mobile-task-nav" aria-label="移动工作区导航">
+        <button class="nav-item active" type="button" data-view="overview" aria-current="page"><span aria-hidden="true">◈</span><span>方案</span></button>
+        <button class="nav-item" type="button" data-view="assets"><span aria-hidden="true">▦</span><span>图片</span></button>
+        <button class="nav-item" type="button" data-view="styles"><span aria-hidden="true">◌</span><span>风格</span></button>
+        <button class="nav-item" type="button" data-view="composition"><span aria-hidden="true">＋</span><span>制作</span></button>
+      </nav>
     </main>
   </div>
   <script src="/static/app.js?v=20260726-variation"></script>

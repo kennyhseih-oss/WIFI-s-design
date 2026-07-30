@@ -127,3 +127,11 @@
 - `renderAssets()` 已有 `filteredAssets()`、分组和 `updateBulkToolbar()`；阶段 3 只需增加显式分组模式与选择后批量条视觉状态，不改 `deleteSelectedAssets()` 或分类保存。
 - `renderComposition()` 已集中计算预览可确认和导出门禁；阶段 3 可增加纯展示 helper 返回 `idle/busy/error/ready/confirmed`，再由同一函数渲染固定交付状态条。
 - `switchView()` 已统一同步所有 `.nav-item` 的 `aria-current`，因此移动端可复用同一 class/data-view 合约，不需要新增路由或状态源。
+
+## 2026-07-30 Phase 1 实施发现
+
+- 对齐后的 `web/app.css` 仍是顶部浅色 token + 后部深色 `:root` 覆盖；旧别名引用量较高（`--ink` 29、`--muted` 50、`--panel` 18、`--green` 20 等），Task 2 应做机械变量替换后删除第二根令牌，避免继续叠加第三层。
+- 背景源实际尺寸 736x920、RGB、1,022,903 字节，已低于计划的 1600px 长边上限；生成 WebP 时无需放大，只做 RGB WebP 压缩。
+- 顶栏和 sticky 侧栏已具备稳定定位上下文；纹理伪元素只应绑定这两处，平板断点把侧栏改为 `position: relative` 以保持伪元素裁切，不允许落到正文表面。
+- 2026-07-30 最新 Web Interface Guidelines 复核发现 Phase 1 外壳还应补齐：与 `--chrome` 一致的 `theme-color`、跳到主内容的 skip link、任务数值 `tabular-nums`、按钮/summary 的 `touch-action: manipulation`。这些均是静态外壳契约，可在不碰 `web/app.js` 的前提下用 TDD 补齐。
+- 现有 `web/app.css` 多个旧组件仍用 `outline: none` 搭配边框/背景变化；本轮新增控件已有显式 `focus-visible`，全站旧组件焦点统一审计保留到 Phase 4，Phase 1 不扩张为无关重写。

@@ -54,3 +54,20 @@
 - 当前仅编写计划与记录；尚未修改任何 `web/` 文件。
 - 已创建 `docs/superpowers/plans/2026-07-30-mur-design-workbench-ui-implementation-plan.md`：10 个任务、59 个可勾选步骤，覆盖阶段 1-4、TDD RED/GREEN、阶段提交、浏览器证据和边界审计。
 - 已按 `writing-plans` 完成需求覆盖、占位扫描和命名一致性自审；代码围栏 90 个且配对完整，未发现 `TODO/TBD` 或模糊“类似处理”步骤。
+
+## 2026-07-30 Phase 1 实施
+
+- 00 已用保留历史方式将 Task 80 对齐 main：HEAD `e8a98506300441b87d0647a4539af21f9c4bb5ec`，父提交 `0e64bf4` / `be02547`，树 `1097153e9e2881fc645d9693d981eb2d628be4cc`，与通知一致。
+- 已确认当前为链接 worktree `C:\Users\Administrator\.codex\worktrees\5f40\软装设计软件`，分支 `task/80-ui-ux`，非 submodule，工作树干净；未创建额外 worktree。
+- Phase 1 基线 Node 回归通过：组合导出、页面命名、性能、防拖放分类、UI 可访问性共 5 个测试文件全部通过。
+- 当前进入 TDD RED：只创建外壳契约测试，不修改 `web/app.js`、正式数据或依赖。
+- Task 1 RED 已确认：`test_workbench_shell_ui.js` 因 `web/app.css` 存在 2 个 `:root` 而失败（期望 1），失败准确覆盖设计令牌分裂问题。
+- 背景源 SHA-256 复核为 `C6F745B75A282B0E034BD9284B8DFA7FBC932DC57E0A4EE29B8CDCF15BF77F6A`。首次生成命令因 here-string 内中文 I 盘路径被转为 `?` 而失败，未产生 WebP；后续改用环境变量传参，不重复原方案。
+- 最新规范补充契约先 RED 于缺少 `theme-color`，随后最小加入主题色、skip link、任务数字等宽和 `touch-action: manipulation`，外壳/可访问性测试重新 GREEN。
+- 首次浏览器桌面检查使用了最后一轮修正前的静态副本，DOM 缺少 `uploadDisclosure` 导致只读检查空节点错误；未修改正式数据。后续先同步当前 HTML/CSS 到现有预览目录再 reload，不重启服务。
+- 同步后首次整视口截图在浏览器 `Page.captureScreenshot` 阶段超时；未重复同一调用。改为先收集 DOM/计算样式证据，再尝试裁剪捕获；该错误不代表页面加载失败。
+- 首次桌面计算样式显示新 HTML 配旧 CSS 缓存（侧栏 294px、桌面移动导航可见、纹理为 `none`）。三项信号一致，改为只给 I 盘预览副本的 CSS URL 添加版本参数后重新加载；不修改仓库 URL 或生产逻辑。
+- 缓存刷新后桌面 DOM/计算样式通过：1440px 无横向溢出、侧栏 264px、移动导航隐藏、导入默认收起、顶栏/侧栏均加载 WebP 纹理遮罩。
+- 内置浏览器移动视口覆盖未生效（新标签页仍为 1280x720），终端 Playwright wrapper 又因缺少 `npx` 不可用；未安装依赖。首次系统 Chrome headless 批量截图以非零状态退出且 stderr 被静默，改为检查产物并对单视口保留诊断输出，不重复原批量命令。
+- Chrome 单视口 390x844 截图有效生成于 `I:\Codex镜像\codex临时文件\mur-design-ui-assets\20260730\phase1-qa\mobile-390x844.png`；桌面截图有效生成于同目录 `desktop-1440x900.png`。移动截图工具链在 DOM 测量上仍报告错误视口，故移动验收以截图、自动化契约和静态 CSS 规则为证据，不宣称浏览器几何测量通过。
+- Phase 1 GREEN：外壳契约、既有 UI 可访问性、页面命名、组合导出、分类拖放、性能 Node 测试均通过；`web/app.js` 未修改。

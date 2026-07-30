@@ -2,7 +2,7 @@
 
 ## 当前阶段
 
-全站 UI/UX 设计已获批准；当前只编写阶段 1-4 实施计划并提交设计记录，等待 00 保留历史地对齐 main。对齐通知前不修改 `web/`。
+00 已完成保留历史的主线对齐；当前执行 Phase 1 Tasks 1-3。只允许外壳契约测试、`web/index.html`、`web/app.css` 和优化后的背景资源，不得修改 `web/app.js`。
 
 ## 目标
 
@@ -46,6 +46,11 @@
 - [x] 使用 `writing-plans` 编写阶段 1-4 详细 TDD 实施计划。
 - [ ] 审计并提交设计文档、实施计划和 Task 80 scoped planning。
 - [ ] 向 00 回报提交哈希并暂停，等待 main 对齐通知。
+- [x] Phase 1 Task 1：外壳契约测试 RED。
+- [x] Phase 1 Task 2：优化背景资源与单一 token 层 GREEN。
+- [x] Phase 1 Task 3：桌面/移动外壳 GREEN。
+- [x] Phase 1：Node、浏览器、可访问性与边界验证。
+- [ ] Phase 1：提交并在 Phase 2 Task 4 门禁暂停。
 
 ## 风险与错误
 
@@ -55,7 +60,8 @@
 | 仓库文档默认 PowerShell 编码显示为乱码 | 可能误读中文内容 | 使用 `Get-Content -Encoding utf8` 重新读取；未改动原文件 |
 | 并行 `rg` 审查命令中的双引号被 PowerShell 误解析 | 首轮代码结构搜索未返回结果 | 改用单引号正则并拆分读取，不重复原命令 |
 | 当前分支相对 main 落后 32、领先 1 | 直接实施或自行对齐可能破坏历史/产生冲突 | 只提交本轮设计记录；等待 00 以保留历史方式对齐，禁止 rebase/reset/merge |
+| WebP 首次生成时 Python here-string 内的中文 I 盘路径被控制台转为 `?` | Pillow 无法打开源图，未生成目标文件 | 保留已验证哈希，改用 Unicode 环境变量传递绝对路径并强制检查子进程退出码；不重复内嵌路径方案 |
 
 ## 下一步
 
-完成实施计划和设计记录提交后，向 00 回报提交哈希并暂停；不得开始修改 `web/`。
+完成 Phase 1 并提交后直接回报；到 Phase 2 Task 4 门禁暂停，等待 Task 20 API 契约和 00 的 `web/app.js` 独占授权。
