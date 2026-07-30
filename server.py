@@ -2506,6 +2506,98 @@ def infer_page_name_candidate(library: dict, slide: dict) -> dict | None:
 PAGE_STRUCTURE_RECOGNITION_VERSION = "page-structure-v1"
 
 
+class PageNameRecognitionConflict(ValueError):
+    """The recognition batch or pending group changed before user save."""
+
+
+def save_page_name_group(
+    library: dict,
+    project: dict,
+    group_id: str,
+    payload: dict,
+) -> dict:
+    """Apply one user-selected valid name to unchanged members of a pending group."""
+    recognition = project.get("page_name_recognition")
+    if not isinstance(recognition, dict):
+        raise PageNameRecognitionConflict("页面识别批次不存在")
+    expected_batch_id = str(payload.get("expected_batch_id") or "").strip()
+    batch_id = str(recognition.get("batch_id") or "").strip()
+    if not expected_batch_id or expected_batch_id != batch_id:
+        raise PageNameRecognitionConflict("页面识别批次已变化，请重新识别")
+
+    groups = recognition.get("groups")
+    if not isinstance(groups, list):
+        raise PageNameRecognitionConflict("待确认分组不存在")
+    selected_group = next(
+        (group for group in groups if isinstance(group, dict) and str(group.get("group_id") or "") == str(group_id)),
+        None,
+    )
+    if selected_group is None:
+        raise PageNameRecognitionConflict("待确认分组已变化，请重新识别")
+
+    # Validate the user-selected name before touching any member or memory.
+    validate_page_name(
+        library,
+        prefix_id=str(payload.get("prefix_id") or ""),
+        suffix=str(payload.get("suffix") or ""),
+        label=str(payload.get("label") or ""),
+    )
+
+    slide_numbers = []
+    for raw_number in selected_group.get("slide_numbers") or []:
+        try:
+            number = int(raw_number)
+        except (TypeError, ValueError):
+            continue
+        if number not in slide_numbers:
+            slide_numbers.append(number)
+    slides_by_number = {
+        int(slide.get("number", 0) or 0): slide
+        for slide in project.get("slides", [])
+        if isinstance(slide, dict)
+    }
+    saved_slide_numbers = []
+    skipped_slide_numbers = []
+    for slide_number in slide_numbers:
+        slide = slides_by_number.get(slide_number)
+        if (
+            slide is None
+            or slide.get("deleted")
+            or _is_manual_page_classification(slide)
+            or str(slide.get("pending_group_id") or "") not in {"", str(group_id)}
+        ):
+            skipped_slide_numbers.append(slide_number)
+            continue
+        save_manual_page_name(library, project, slide, payload)
+        saved_slide_numbers.append(slide_number)
+
+    remaining_groups = []
+    remaining_numbers = [number for number in slide_numbers if number not in saved_slide_numbers]
+    for group in groups:
+        if not isinstance(group, dict):
+            continue
+        if str(group.get("group_id") or "") != str(group_id):
+            remaining_groups.append(group)
+        elif remaining_numbers:
+            updated_group = copy.deepcopy(group)
+            updated_group["slide_numbers"] = remaining_numbers
+            updated_group["member_count"] = len(remaining_numbers)
+            remaining_groups.append(updated_group)
+    recognition["groups"] = remaining_groups
+    recognition["pending"] = max(0, int(recognition.get("pending", 0) or 0) - len(saved_slide_numbers))
+    recognition["memory"] = int(recognition.get("memory", 0) or 0) + len(saved_slide_numbers)
+    recognition["automatic_saving_enabled"] = False
+    project["page_name_recognition"] = recognition
+    return {
+        "group_id": str(group_id),
+        "batch_id": batch_id,
+        "saved_slide_numbers": saved_slide_numbers,
+        "skipped_slide_numbers": skipped_slide_numbers,
+        "remaining_groups": copy.deepcopy(remaining_groups),
+        "automatic_saving_enabled": False,
+    }
+
+
 def build_structured_page_recognition(library: dict, project: dict) -> dict:
     prefixes = normalize_page_name_prefixes(library)
     persisted_labels = _existing_import_page_labels(library)
@@ -5773,6 +5865,27 @@ class AppHandler(BaseHTTPRequestHandler):
                 result = recognize_existing_project_page_names(library, project)
                 write_library(library)
             self.send_json({"project": project, "result": result})
+            return
+        page_name_group_match = re.fullmatch(r"/api/projects/([^/]+)/page-name-groups/([^/]+)", parsed.path)
+        if page_name_group_match:
+            project_id, group_id = page_name_group_match.groups()
+            try:
+                payload = self.read_json()
+                if not isinstance(payload, dict):
+                    raise ValueError("请求体必须是对象")
+                with LIBRARY_WRITE_LOCK:
+                    library = read_library()
+                    project = next((item for item in library.get("projects", []) if item.get("id") == project_id), None)
+                    if project is None:
+                        self.send_json({"error": "没有找到方案"}, 404)
+                        return
+                    result = save_page_name_group(library, project, group_id, payload)
+                    write_library(library)
+                self.send_json({"project": project, "result": result})
+            except PageNameRecognitionConflict as error:
+                self.send_json({"error": str(error)}, 409)
+            except (ValueError, TypeError, AttributeError, OSError, json.JSONDecodeError) as error:
+                self.send_json({"error": f"页面分组保存失败：{error}"}, 400)
             return
         if parsed.path == "/api/assets/save-classification":
             try:

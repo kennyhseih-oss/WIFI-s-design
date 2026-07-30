@@ -1,6 +1,7 @@
 import copy
 import json
 import unittest
+from unittest.mock import patch
 
 import server
 
@@ -19,9 +20,11 @@ from server import (
     normalize_vision_result,
     page_classification_role,
     parse_model_json,
+    PageNameRecognitionConflict,
     reject_page_name_candidate,
     rename_page_name_prefix,
     save_manual_page_name,
+    save_page_name_group,
     update_taxonomy,
     validate_page_name,
 )
@@ -65,6 +68,41 @@ def controlled_candidate_fixture():
     project = {"id": "new", "name": "new.pptx", "style": "现代", "slides": [slide]}
     library["projects"] = [project]
     return library, project, slide
+
+
+def pending_group_fixture():
+    slides = [
+        {
+            "number": 7,
+            "text": "厨房 饰品分析",
+            "image_count": 3,
+            "classification": {"key": "unknown", "label": "待确认", "source": "controlled"},
+            "pending_group_id": "pending-group-1",
+        },
+        {
+            "number": 10,
+            "text": "厨房 饰品分析",
+            "image_count": 4,
+            "classification": {"key": "unknown", "label": "待确认", "source": "controlled"},
+            "pending_group_id": "pending-group-1",
+        },
+    ]
+    project = {
+        "id": "pending-project",
+        "style": "现代",
+        "slides": slides,
+        "page_name_recognition": {
+            "batch_id": "page-structure-batch-1",
+            "groups": [{"group_id": "pending-group-1", "slide_numbers": [7, 10]}],
+        },
+    }
+    library = {
+        "classification_memory": [],
+        "page_name_prefixes": normalize_page_name_prefixes({}),
+        "projects": [project],
+        "assets": [],
+    }
+    return library, project, slides
 
 
 class RecognitionPipelineTests(unittest.TestCase):
@@ -451,6 +489,153 @@ class RecognitionPipelineTests(unittest.TestCase):
         self.assertEqual(project["slides"][0]["classification_candidate"]["label"], "效果图页-客厅")
         self.assertNotIn("classification_candidate", project["slides"][1])
         self.assertTrue(project["slides"][1]["pending_group_id"])
+
+    def test_save_page_name_group_applies_one_name_to_all_unchanged_members(self):
+        library, project, slides = pending_group_fixture()
+
+        result = save_page_name_group(
+            library,
+            project,
+            "pending-group-1",
+            {"expected_batch_id": "page-structure-batch-1", "prefix_id": "accessory-analysis", "suffix": "厨房"},
+        )
+
+        self.assertEqual(result["saved_slide_numbers"], [7, 10])
+        self.assertEqual(result["skipped_slide_numbers"], [])
+        self.assertTrue(all(slide["manual_classification"] for slide in slides))
+        self.assertTrue(all(slide["classification"]["label"] == "饰品分析-厨房" for slide in slides))
+        self.assertEqual(project["page_name_recognition"]["groups"], [])
+
+    def test_save_page_name_group_skips_members_changed_after_recognition(self):
+        library, project, slides = pending_group_fixture()
+        slides[1]["manual_classification"] = True
+        slides[1]["classification"] = {"key": "manual", "label": "故事线-主题", "source": "manual"}
+
+        result = save_page_name_group(
+            library,
+            project,
+            "pending-group-1",
+            {"expected_batch_id": "page-structure-batch-1", "prefix_id": "accessory-analysis", "suffix": "厨房"},
+        )
+
+        self.assertEqual(result["saved_slide_numbers"], [7])
+        self.assertEqual(result["skipped_slide_numbers"], [10])
+        self.assertEqual(slides[0]["classification"]["label"], "饰品分析-厨房")
+        self.assertEqual(slides[1]["classification"]["label"], "故事线-主题")
+        self.assertEqual(project["page_name_recognition"]["groups"][0]["slide_numbers"], [10])
+
+    def test_save_page_name_group_rejects_stale_batch_and_unknown_group_without_mutation(self):
+        library, project, _ = pending_group_fixture()
+        before = json.dumps(library, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+        with self.assertRaises(PageNameRecognitionConflict):
+            save_page_name_group(
+                library,
+                project,
+                "pending-group-1",
+                {"expected_batch_id": "stale", "prefix_id": "accessory-analysis", "suffix": "厨房"},
+            )
+        with self.assertRaises(PageNameRecognitionConflict):
+            save_page_name_group(
+                library,
+                project,
+                "missing-group",
+                {"expected_batch_id": "page-structure-batch-1", "prefix_id": "accessory-analysis", "suffix": "厨房"},
+            )
+
+        self.assertEqual(json.dumps(library, ensure_ascii=False, sort_keys=True, separators=(",", ":")), before)
+
+    def test_save_page_name_group_rejects_invalid_name_without_partial_save(self):
+        library, project, slides = pending_group_fixture()
+        before = json.dumps(library, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+        with self.assertRaises(ValueError):
+            save_page_name_group(
+                library,
+                project,
+                "pending-group-1",
+                {"expected_batch_id": "page-structure-batch-1", "prefix_id": "system-created", "suffix": "厨房"},
+            )
+
+        self.assertEqual(json.dumps(library, ensure_ascii=False, sort_keys=True, separators=(",", ":")), before)
+        self.assertTrue(all(not slide.get("manual_classification") for slide in slides))
+
+    def test_save_page_name_group_skips_deleted_members(self):
+        library, project, slides = pending_group_fixture()
+        slides[1]["deleted"] = True
+
+        result = save_page_name_group(
+            library,
+            project,
+            "pending-group-1",
+            {"expected_batch_id": "page-structure-batch-1", "prefix_id": "accessory-analysis", "suffix": "厨房"},
+        )
+
+        self.assertEqual(result["saved_slide_numbers"], [7])
+        self.assertEqual(result["skipped_slide_numbers"], [10])
+        self.assertEqual(slides[0]["classification"]["label"], "饰品分析-厨房")
+        self.assertEqual(slides[1]["classification"]["label"], "待确认")
+
+    def test_page_name_group_post_route_returns_atomic_save_result(self):
+        library, project, _ = pending_group_fixture()
+        handler = object.__new__(server.AppHandler)
+        handler.path = "/api/projects/pending-project/page-name-groups/pending-group-1"
+        handler.read_json = lambda: {
+            "expected_batch_id": "page-structure-batch-1",
+            "prefix_id": "accessory-analysis",
+            "suffix": "厨房",
+        }
+        responses = []
+        handler.send_json = lambda value, status=200: responses.append((value, status))
+
+        with patch.object(server, "read_library", return_value=library), patch.object(server, "write_library") as write_library:
+            server.AppHandler.do_POST(handler)
+
+        self.assertEqual(len(responses), 1)
+        self.assertEqual(responses[0][1], 200)
+        self.assertEqual(responses[0][0]["result"]["saved_slide_numbers"], [7, 10])
+        write_library.assert_called_once_with(library)
+
+    def test_page_name_group_post_route_returns_404_for_missing_project(self):
+        handler = object.__new__(server.AppHandler)
+        handler.path = "/api/projects/missing/page-name-groups/pending-group-1"
+        handler.read_json = lambda: {}
+        responses = []
+        handler.send_json = lambda value, status=200: responses.append((value, status))
+
+        with patch.object(server, "read_library", return_value={"projects": []}), patch.object(server, "write_library") as write_library:
+            server.AppHandler.do_POST(handler)
+
+        self.assertEqual(responses[0][1], 404)
+        write_library.assert_not_called()
+
+    def test_page_name_group_post_route_returns_409_for_stale_batch(self):
+        library, _, _ = pending_group_fixture()
+        handler = object.__new__(server.AppHandler)
+        handler.path = "/api/projects/pending-project/page-name-groups/pending-group-1"
+        handler.read_json = lambda: {"expected_batch_id": "stale", "prefix_id": "accessory-analysis", "suffix": "厨房"}
+        responses = []
+        handler.send_json = lambda value, status=200: responses.append((value, status))
+
+        with patch.object(server, "read_library", return_value=library), patch.object(server, "write_library") as write_library:
+            server.AppHandler.do_POST(handler)
+
+        self.assertEqual(responses[0][1], 409)
+        write_library.assert_not_called()
+
+    def test_page_name_group_post_route_returns_400_for_invalid_name(self):
+        library, _, _ = pending_group_fixture()
+        handler = object.__new__(server.AppHandler)
+        handler.path = "/api/projects/pending-project/page-name-groups/pending-group-1"
+        handler.read_json = lambda: {"expected_batch_id": "page-structure-batch-1", "prefix_id": "system-created", "suffix": "厨房"}
+        responses = []
+        handler.send_json = lambda value, status=200: responses.append((value, status))
+
+        with patch.object(server, "read_library", return_value=library), patch.object(server, "write_library") as write_library:
+            server.AppHandler.do_POST(handler)
+
+        self.assertEqual(responses[0][1], 400)
+        write_library.assert_not_called()
 
     def test_precise_unmatched_page_creates_pending_group_without_synthesized_name(self):
         library = {
