@@ -529,3 +529,5 @@ Skill 应按任务类型强制使用，而不是每次无差别全部调用。�
 - PowerShell `ConvertFrom-Json` 读取正式库时因其解析器兼容性失败并产生冗长输出；没有写入数据。已改用项目 bundled Python 成功解析并取得上述计数，后续不重复该 PowerShell 解析路径。
 - 2026-07-30 页面识别回归：用户点击识别后正式库从 `11EB...95BF` 变为 `00E7...3507`，第一方案 29 页被错误复用为“封底 / memory”；错误库已保存至 `I:\Codex镜像\codex临时文件\mur-design-release-20260730-090\bad-page-recognition-20260730\library.json`，正式库已从已验证恢复点恢复。
 - 隔离副本稳定复现：`recognize_existing_project_page_names()` 的 `apply_page_classification_memory()` 会让当前项目自己的历史记忆参与 content 匹配；`177d...:67` 的“封底”记忆成为 29 页的最佳匹配。页面位置匹配虽排除了当前项目，内容匹配却没有排除。
+- 修复 `1464aa8 fix: isolate page memory by project` 已合入主线：content 匹配候选现在排除当前项目记忆，同时保留跨项目记忆复用；新增回归覆盖两条边界。
+- 修复后正式服务真实 POST 返回 200：第一方案人工页面保持不变，只有 1 页跨项目记忆合法复用，49 页待确认，没有“封底 / memory”批量污染；正式库哈希为 `0FD0FF2031F1B64A64215499BE148E036D23685D8946BCC7FCD2F8857302569F`，错误库仍保留作证据。
