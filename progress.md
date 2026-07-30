@@ -321,3 +321,13 @@
 - 临时成果合入后立即归档线程并清理无用 worktree。Codex 以归档实现从正常侧边栏移除，并保留审计记录。
 - 本轮只更新治理和长期记录，未创建新的任务，未修改业务代码、依赖或正式 `workspace_data`。
 - `session-catchup.py` 因系统 Python 初始化错误未能运行；未重复尝试，已依据现有 planning、handoff 和 Git 状态恢复上下文。
+
+## 2026-07-30 结构化页面分类与全站 UI 设计启动
+
+- 已完成页面分类需求澄清：固定章节、可变空间组、开放故事线、中英文标题别名、已有名称优先和代表页批量归类均获用户确认。
+- 已新增设计文档 `docs/superpowers/specs/2026-07-30-structured-page-classification-design.md`，覆盖识别架构、状态与数据边界、网页契约、异常处理、测试、分阶段上线和回滚。
+- 当前只写设计与规划，没有修改页面识别代码、正式数据、依赖或运行服务。
+- 已把全站 UI 合理化与视觉优化转交现有 Task 80 长期线程；Task 80 使用 `frontend-design` 和 `web-design-guidelines`，先做盘点与设计，不修改 Task 20 识别规则。
+- Task 20 与 Task 80 当前并行范围互不写同一业务文件：Task 20 设计文档由 00 固化，Task 80 在独立 scoped planning 中产出 UI 方案；实施阶段再按文件边界协调。
+- 已把用户提供的背景图备份到 `I:\Codex镜像\codex临时文件\mur-design-ui-assets\20260730\bronze-texture-background.png`；源/备份 SHA-256 均为 `C6F745B75A282B0E034BD9284B8DFA7FBC932DC57E0A4EE29B8CDCF15BF77F6A`，Task 80 已收到稳定路径。
+- 已把“增加每个按键反馈速度”的需求转交现有 Task 90 长期线程；Task 90 使用 `performance`，先提交真实基线、瓶颈和文件范围，不与 Task 20/80 并发修改共享前端文件。
