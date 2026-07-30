@@ -522,3 +522,5 @@ Skill 应按任务类型强制使用，而不是每次无差别全部调用。�
 - 正式 `workspace_data` 当前为 1,143 个文件、2,138,724,259 字节，`library.json` SHA-256 仍为 `11EB706D55CAA0DD3CD64F3D8347D3CEB97CCD2407012BA2C1F94925053D95BF`。
 - `127.0.0.1:8765` 当前 PID 24216 是 Task 80 的 `python -m http.server` 静态预览，不是正式 `server.py`；最终发布前须停止并替换。
 - 主线已以无冲突 `--no-ff` 合入 Task 80 Phase 1；主线 UI 外壳契约通过。系统 PATH 没有 `node`，已改用 Codex bundled Node，未安装依赖。
+- 发布恢复点已创建于 `I:\Codex镜像\codex临时文件\mur-design-release-20260730-090\workspace_data`；复制 1,143 个文件、2,138,724,259 字节，`library.json` SHA-256 与正式源均为 `11EB706D55CAA0DD3CD64F3D8347D3CEB97CCD2407012BA2C1F94925053D95BF`。
+- 在恢复点的临时迁移副本上执行 `migrate_library()`：前后 `library.json` 哈希不变，787 个素材不变，195 条人工记录和 205 条排除记录全部保持，66 条页面记忆与 159 条排除记忆数量保持；迁移测试副本已安全删除，正式恢复点保留。
