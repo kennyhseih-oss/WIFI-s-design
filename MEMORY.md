@@ -20,6 +20,8 @@
 
 - Human-confirmed classifications have the highest priority and must never be overwritten by later recognition.
 - System suggestions are prefill data until the user saves them. Automatic saving is not enabled by default.
+- Legacy `classification_analysis` may support pending grouping but cannot nominate a page name by itself. A candidate requires an explicit title role or a human title alias and must resolve to an already persisted full name.
+- Explicit but unregistered space headings must break inherited room context and remain pending; they must not inherit the prior room or create a new page name.
 - Automatic results must keep an independent source marker such as `system-auto`; they must not impersonate human confirmation.
 - Memory is layered: human-confirmed classification, system result with evidence, and operation or workflow preference. These layers must remain distinguishable and traceable.
 - Models may operate only through controlled APIs and must not write the database directly.

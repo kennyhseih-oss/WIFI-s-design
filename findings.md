@@ -535,3 +535,38 @@ Skill 应按任务类型强制使用，而不是每次无差别全部调用。�
 - 前端只调用 `/page-name-recognition` 并显示 memory/pending 数字，没有渲染 `page_name_recognition.groups`、代表页或 `/page-name-groups/{group_id}` 整组保存流程。问题同时涉及 Task 20 识别完整度和 Task 80 交互交付。
 - 识别目录还有三处可复现缺口：固定名称“效果图页”只登记在 role+空 space，但结构决定为 render+客厅/主卧时没有 fallback；`SPACE_TERMS` 仅覆盖少数房间，未动态复用已存在标签的细节类型；语义匹配扫描整页正文，衣帽间等页面会被正文中的“客厅”污染。
 - 并行边界可保持稳定：Task 20 只改纯识别/后端/测试，并保持 groups 现有字段；Task 80 只改 `web/app.js`/`web/app.css`/前端测试，消费现有 groups 和保存 API。
+
+## 2026-07-30 页面识别真实验收的剩余根因
+
+- 主线当前为 `8a935df`，已包含 Task 20 `f280d0c` 和 Task 80 `7286723`，工作区干净。
+- 正式识别结果曾产生 6 个候选；25/37/45 的固定“效果图页”准确，26/27 和 36 为不可接受的误候选。
+- 26/27 的候选只来自旧 `classification_analysis.key=accessory, confidence=.86`；该字段只能辅助待确认分组，不能单独生成可信候选。
+- 36 页页首为 `SOFT DECORATION | 走道`，但“走道”尚未持久化，旧逻辑没有把它作为空间边界，因而错误继承上一空间“厨房”。
+- 正确修复必须切断玄关、入口、走道、过道、门厅、储物间、阳台及英文别名的空间继承，同时继续遵守 persisted-only：未知名称保持待确认，不创建新名称。
+- 原 Task 20 可见线程正在现有 `f280d0c` 上做上述窄修正；没有创建替代任务，也没有读取正式 `workspace_data`。
+- 正式 `library.json` 在本轮任何新写入前的最新 SHA-256 为 `D0A92E9469AB6B427D19CA9746B360761C3ADF3821C8209DE9061E8575EB9312`；8765 正式服务由 PID 14488 监听，健康接口返回 200。
+- Task 20 工作树仍停在 `f280d0c` 且干净；00 已向原可见线程发送续跑要求，明确不再重复广泛探索，直接进入三类脱敏 RED/GREEN。
+- 主线代码定位确认候选链路集中在 `page_structure_recognition.py`：`_analysis_role_from_slide()` 可提供 role，而最终逻辑只要 role+继承空间命中目录就会生成 `candidate_label`；这与 26/27 误候选路径一致。
+- 当前 `_unknown_space_heading()` 已参与 `explicit_space`，但受控边界词仍需扩充并确保未知边界进入 `current_space` 后无法命中 persisted-only 标签；这与 36 页走道继承厨房的现象一致。
+- 代码逐行复核确认：当前 `analysis_role` 在没有标题 role 时直接进入 `role`，而候选生成不区分 role 来源，因此只要继承空间命中已有标签就会误产候选；修正应保留 role/evidence 供 pending 分组，但增加“候选必须有显式标题 role 或人工 alias”的门禁。
+- 当前 `_unknown_space_heading()` 只识别首行英文 room/bedroom/bathroom/closet/lounge/study 或中文以房/室/厅/间结尾；`SOFT DECORATION | 走道` 不命中，必须以受控边界词补足，不能放宽为任意文本。
+- 现有测试 `test_page_head_space_wins_and_analysis_key_supplies_missing_role` 明确允许 analysis-only 产生衣帽间/长辈房/青年房候选；本轮契约改变后该测试必须改为显式标题 role/人工 alias 才能继续产生候选，另补 analysis-only pending 断言。
+- 正式库当前第一方案 `177dfe7f1f994464822c752d61f193d0` 有 67 页、17 页人工分类、6 个 `classification_candidate`；第二方案 52 页、49 页人工分类、0 候选。该计数与上轮真实 POST 的 6 个候选一致。
+- 前端按钮直接 POST `/api/projects/{id}/page-name-recognition`，分组保存使用 `/page-name-groups/{groupId}`；正式复验需要同时比较 POST 前后人工页快照、候选页码和 `page_name_recognition.groups`，不能只看页面上“识别完成”。
+- Task 20 当前最小实现增加受控空间边界词，并逐标题行识别空间；候选门禁改为要求人工 alias 或显式标题 role。`classification_analysis` 仍保留 role/evidence 供待确认分组，但不能单独产生候选。
+- 范围审查暂未发现公共 API、groups 字段、自动保存或前端改动；实现仍仅改纯识别模块和脱敏测试。
+- 目标套件暴露一条旧夹具也依赖 analysis-only 生成衣帽间拼贴候选；这与新验收冲突，正确调整是保留 pending role hint 并清空候选，而不是放宽新门禁。
+- 00 提交前审查发现新增测试只直接覆盖“走道”，尚未逐一锁定 7 个中文和 5 个英文受控边界词；已要求 Task 20 增加单个参数化脱敏测试，证明每个词都切断厨房上下文且不产候选。
+- Task 20 最终提交为 `0f8f179`；参数化测试已覆盖 7 个中文和 5 个英文边界，范围仅为纯识别模块、两份脱敏测试和三份 scoped planning。
+- 00 独立差异审查确认：候选门禁只收窄来源，groups 字段、人工保护、persisted-only、自动保存和前端均未改；没有正式数据、依赖或受保护路径变化。
+- Task 20 报告新鲜门禁证据：目标 58/58、完整 Python 167/167、Node 6/6、Python/JS 语法和差异检查通过。
+- Task 20 已无冲突合入主线，合并提交为 `259d81a`；主线新鲜验证为 Python 167/167、Node 7/7、三模块编译、JavaScript 语法和 `git diff --check` 通过。
+- 正式库发布前备份位于 `I:\Codex镜像\codex临时文件\mur-design-page-recognition-20260730-181953`；源与备份 SHA-256 均为 `D0A92E9469AB6B427D19CA9746B360761C3ADF3821C8209DE9061E8575EB9312`。
+- 第一方案人工或删除保护页快照共 18 页，canonical SHA-256 为 `E77625301683F7D0578A1B3AA63C9321F8E0BA2A9EA7CFB374CFA5CC21FE5301`；真实 POST 后必须逐字节等价。
+- 新主线正式服务 PID 6916，启动后健康接口 200、正式库哈希保持 `D0A92E...B9312`、错误日志 0 字节，证明启动迁移没有改数据。
+- 真实网页点击识别后的正式结果：`candidate=3`、`pending=46`、`groups=45`、`automatic_saving_enabled=false`；候选仅为第 25、37、45 页的既有固定“效果图页”。
+- 第 26、27、36 页均无 `classification_candidate`；网页对应分组卡的页面类型和已有细节类型下拉均为空，保持显眼待确认状态。
+- 真实网页中第 25、37、45 页分组卡的页面类型下拉已预填 `render-page`，代表页分别正确指向 25、37、45；新建/编辑细节类型输入框仍可见。
+- 识别后人工/删除保护页仍为 18 页且 canonical SHA-256 仍为 `E776...5301`；第二方案、页面类型注册表、分类记忆和资产数量均未变化。
+- 备份与识别后正式库只有 33 个路径差异，全部属于第一方案的 `page_name_recognition`、非人工页的候选清理或 pending group id 更新；没有越界数据变化。
+- 浏览器控制台 warning/error 为 0；琥珀色待确认汇总显示 45 组、49 页，并提供代表页、页面类型/细节类型下拉和整组保存入口。
