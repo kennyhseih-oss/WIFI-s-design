@@ -2397,7 +2397,15 @@ def apply_page_classification_memory(library: dict, project: dict) -> int:
                 applied += 1
                 continue
         features = page_memory_features(project, slide)
-        ranked = sorted(((page_memory_similarity(item, features), item) for item in memory), key=lambda item: item[0][0], reverse=True)
+        ranked = sorted(
+            (
+                (page_memory_similarity(item, features), item)
+                for item in memory
+                if str(item.get("project_id") or "") != str(project.get("id") or "")
+            ),
+            key=lambda item: item[0][0],
+            reverse=True,
+        )
         if not ranked:
             continue
         (score, token_overlap), best = ranked[0]
