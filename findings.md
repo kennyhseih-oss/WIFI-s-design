@@ -475,6 +475,31 @@ Skill 应按任务类型强制使用，而不是每次无差别全部调用。�
 - 用户接受首次只确认每种页面的一张代表页。高置信结果未来可直接保存，中等置信按组确认，低置信待确认；自动保存必须先通过黄金评测集门槛。
 - 待确认页面使用醒目的琥珀色、顶部数量和快速筛选；红色保留给错误/删除。人工保存立即锁定，不增加独立审核步骤。
 - Task 80 长期线程 `019fa606-dbe5-73d3-a08c-0e91c640a860` 已收到全站 UI 盘点与设计任务；先设计、不改业务代码，避免与 Task 20 写入冲突。
+
+# 2026-07-30 联合发布恢复核对
+
+- 当前主工作区为 `main@be02547` 且干净，正式服务未运行；不能声称网页已经更新。
+- Task 20 worktree 当前分支为 `task/20-page-recognition`，HEAD 已前进到 `91a2f98`，说明先前 `3c3da2c` 与主线分叉的阻塞已经解除，不应再按旧异常重复修复。
+- Task 80 worktree 当前为 `task/80-ui-ux@565e8ea`；Task 90 已与 `main@be02547` 对齐。后续必须读取各自线程实时状态后再安排共享前端窗口。
+- 系统 Python 仍会在初始化时报告 `source code string cannot contain null bytes`；Codex 自带 Python 位于 `C:\Users\Administrator\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe`，后续验证统一使用该解释器。
+- 三个可见任务的最新轮次均被平台标为 `interrupted`，不是测试或代码失败：Task 20 已完成 Tasks 1–3 并停在 Task 4 RED 夹具；Task 80 已完成 10 项/59 步实施计划自审并停在文档提交前；Task 90 已得到真实浏览器和 API 基线并停在继续测量前。
+- 恢复策略是向原有 20/80/90 线程分别发送续跑指令，从当前断点继续；不创建新任务、不重做已通过工作。
+- Task 80 已提交设计记录 `0e64bf4ff82a0e384a736ac01ee92adeb022791d`：仅 3 份 scoped planning、UI 设计文档和 10 项/59 步实施计划，`web/` 与正式数据改动为 0；分支相对 main 落后 32、领先 2，需由 00 保留历史地对齐。
+- Task 20 已恢复并在 Task 4 集成 RED 夹具继续工作；Task 90 已恢复并继续记录按钮反馈、写后刷新和后台热点。
+- Task 80 的旧 `565e8ea` 通过 `git cherry` 确认为已等价进入 main，只有 `0e64bf4` 的设计/计划提交是唯一新内容。
+- `git merge-tree --write-tree` 对 Task 80 与 main 的预演无冲突，树为 `1097153e...`；实际追加式双父合并 `e8a98506300441b87d0647a4539af21f9c4bb5ec` 的树完全一致，父提交为 `0e64bf4` 和 `be02547`，工作树干净。
+- UI 实施计划 Phase 1（Tasks 1–3）只修改静态外壳、CSS、背景资源与对应测试，不修改 `web/app.js`；Phase 2 才依赖 Task 20 API。因此 Phase 1 可与 Task 20/90 安全并行。
+- Task 20 Task 4 RED 已证明旧逻辑缺少 `automatic_saving_enabled`、项目级分组元数据和人工结构证据，并会生成未持久化的单页候选；当前正在实现纯 adapter 与 `server.py` 接入。
+- Task 90 已把约 1.3 秒的保存/删除/PATCH 卡顿定位到 `prune_composition_sources()`：单次中位数约 929 ms，而通用 `write_library()` 约 100 ms；根因是对每个 composition source 重建运行时页面类型目录并深拷贝整库。可通过一次构建并复用优化，保留人工决策合并保护，预计整体降到 0.2–0.4 秒。
+- C 盘当前可用空间约 36.58 GB；本轮大体积基线、背景图和隔离数据仍在 I 盘，C 盘仅使用既有固定任务 worktree 与少量代码文件，没有新建临时任务或大缓存。
+- 已视觉检查铜金背景原图：纵向构图、中央偏右高光、左上与下部深铜阴影，纹理细密且对比明显。适合只用于顶栏/侧栏品牌区并叠加石墨遮罩；6%–12% 可见度合理，必须避免全页铺满或让中央高光落在正文/控件文字后方。
+- Task 80 已生成 736×920、46,700 字节的 WebP，约为原图 4.6%，未放大、未新增依赖；单一 `:root` token 契约的 RED 已按预期失败并进入 CSS GREEN。
+- Task 90 合成成功路径基线：导入约 12.35 秒、预览约 105 ms、1 页/1 图导出约 147 ms（28.7 KB PPTX）。独立 RED 测试已证明 `prune_composition_sources(library)` 会间接重新读取全局 library，而不是只用调用方快照；生产 `server.py` 仍未修改。
+- Task 90 完整瓶颈排序：保存分类 1,352.8 ms、批量删除 1,279.2 ms、单图 PATCH 1,319.6 ms，批量删除首次真实反馈约 3,785 ms，识别状态接口约 2,007 ms，图库完整渲染 55–59 ms。GREEN 只允许修改 `prune_composition_sources()` 内一次 page catalog 构建与复用，不改函数签名/API/分类规则/前端。
+- Task 80 Phase 1 规范审查识别出 4 个本阶段内缺口：主题色元信息、跳过导航、任务数字等宽显示、触屏延迟控制；已先加入契约测试，旧组件的全站焦点重构明确不在 Phase 1 扩张。
+- Task 20 Task 5 可复用现有单页人工保存函数和项目级写锁；新增协调层只负责先校验批次/整组，再一次性应用，避免重写人工记忆逻辑或引入新的并发模型。
+- 2026-07-30 发布前只读基线：正式 `workspace_data/library.json` 当前 SHA-256 为 `11EB706D55CAA0DD3CD64F3D8347D3CEB97CCD2407012BA2C1F94925053D95BF`；`workspace_data` 共 1,143 个文件、2,138,724,259 字节。该哈希晚于旧记录，视为用户继续整理后的新正式基线，不得恢复到 `13A5...D8B`。
+- 8765 当前监听进程 PID `24216` 是 Codex bundled Python 的 `python -m http.server 8765 --bind 127.0.0.1`，属于 Task 80 静态预览，不是正式 Mur Design `server.py`；8766 当前无监听。
 - 用户提供的深棕金属纹理图被指定为网页背景方向，需要低存在感、透明遮罩和稳定文字对比度；原图已备份至 `I:\Codex镜像\codex临时文件\mur-design-ui-assets\20260730\bronze-texture-background.png`，SHA-256 为 `C6F745B75A282B0E034BD9284B8DFA7FBC932DC57E0A4EE29B8CDCF15BF77F6A`。
 - Task 90 长期线程 `019fa606-dbdf-7511-aa49-ee057607e258` 已收到性能任务：先测量按钮反馈、API 耗时、重复渲染/请求、长列表和后台重复计算，再实施可量化改进。
 - 性能目标先按点击后 `100ms` 内出现真实反馈、避免主线程超过 `50ms` 长任务和禁止重复提交设计；最终应以 Task 90 的本机基线和改前/改后数据为准。
@@ -487,3 +512,12 @@ Skill 应按任务类型强制使用，而不是每次无差别全部调用。�
 - `LIBRARY_WRITE_LOCK` 是可重入锁，现有页面识别路由已在锁内完成读改写；新增整组保存也应沿用同一原子边界，并通过 `expected_batch_id` 拒绝过期操作。
 - 为避免 Task 20、80、90 同时修改 `web/app.js`/`web/app.css`，Task 20 第一阶段只实现纯模块、后端集成、API 和测试；Task 80 在 API 稳定后负责界面实现。
 - 正式自动保存仍由现有离线评测门禁控制。第一版先交付自动分组和一次保存整组，已经能显著减少逐页操作，同时保持人工覆盖风险为 0。
+## 2026-07-30 上下文交接后恢复
+
+- 用户询问“怎么停下了”后恢复 00 总控；平台交接点暂停不代表任务完成或取消。
+- `session-catchup.py` 本轮使用系统 Python 仍失败于 `source code string cannot contain null bytes`，按既有记录不再重复调用该损坏解释器；改用现有 planning、handoff、Git 与任务线程状态恢复。
+- 正式发布必须保留当前 `library.json` 哈希 `11EB706D55CAA0DD3CD64F3D8347D3CEB97CCD2407012BA2C1F94925053D95BF`，不得恢复成旧 `13A5...D8B`。
+- 当前续跑顺序不变：Task 20 完成 Tasks 5-8；Task 80 完成 Phase 1；随后 00 集成 Task 20，再让 Task 80/90 基于新主线并行完成。
+- 复核 `main=be0254702652d9cada7082afc3bfdccfa5de7895`；根 planning 仍是 00 唯一未提交修改。
+- 正式 `workspace_data` 当前为 1,143 个文件、2,138,724,259 字节，`library.json` SHA-256 仍为 `11EB706D55CAA0DD3CD64F3D8347D3CEB97CCD2407012BA2C1F94925053D95BF`。
+- `127.0.0.1:8765` 当前 PID 24216 是 Task 80 的 `python -m http.server` 静态预览，不是正式 `server.py`；最终发布前须停止并替换。

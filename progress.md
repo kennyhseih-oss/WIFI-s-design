@@ -334,3 +334,43 @@
 - 用户已授权 00 代为审阅页面分类设计并按真实使用持续迭代；不再等待一次性完美设计。
 - 已新增 `docs/superpowers/plans/2026-07-30-structured-page-classification-plan.md`，把 Task 20 拆为现有名称目录、章节/空间状态机、待确认分组、后端集成、原子整组保存、导入触发、评测门禁和完整验证八个 TDD 任务。
 - 计划明确 Task 20 暂不修改 `web/app.js`/`web/app.css`，待 API 稳定后交给 Task 80，实现期间与 Task 90 保持共享文件隔离。
+
+## 2026-07-30 00 总控恢复与联合发布续跑
+
+- 已按要求重新读取 `AGENTS.md`、`MEMORY.md`、`handoff.md`、根 `task_plan.md`、`findings.md`、`progress.md` 和 Git/worktree 状态。
+- 已创建 Codex UI 工作列表，当前阶段为核对主线、数据保护和 20/80/90 实时任务状态。
+- 系统 Python 的 `session-catchup.py` 首次执行仍因 `source code string cannot contain null bytes` 失败；未重复调用损坏解释器，后续改用 Codex 自带 Python。
+- 当前 `main@be02547` 干净且正式服务未运行；Task 20 分支已前进到 `91a2f98`，旧的分支历史阻塞不再是当前状态。
+- 已读取三个可见任务的实时轮次：20、80、90 均因平台中断停在可恢复断点，下一步向原线程同时发送续跑指令，不重复已完成探索或测试。
+- 已同时恢复原有 Task 20、80、90 可见线程；20 和 90 正在运行，80 已完成设计/计划提交 `0e64bf4` 并暂停等待 00 对齐主线。
+- Task 80 首次历史只读核对把 PowerShell `` `n `` 当作普通参数，导致 `git merge-base` 收到后续命令参数并退出；未改动文件或引用，后续改为独立并行命令。
+- 已确认 Task 80 的旧侧栏提交与 main 等价，并创建保留历史的双父对齐提交 `e8a9850`；预演和实际树均为 `1097153e...`，无冲突、无 rebase/reset/强推。
+- Task 80 可立即实施不依赖 Task 20 的 Phase 1；到 Phase 2 前必须等待页面分类 API 契约和 `web/app.js` 独占窗口。
+- Task 20 已在 Task 4 修改纯识别模块与 `server.py`；Task 80 已启动 Phase 1 TDD；Task 90 已完成后台热点拆分并准备对独立后端范围写 RED 测试。
+- Codex UI 工作列表已把“恢复交接与核对主线”标记完成；当前进行中阶段为解除 20/80/90 阻塞并完成并行实现。
+- 已检查 I 盘稳定背景图的实际画面，确认当前“品牌区局部使用 + 石墨遮罩 + 低可见度”方向与原图高对比特征匹配。
+- 并发文件边界复核通过：Task 20 当前只改识别模块、`server.py`、识别测试和 scoped planning；Task 80 当前只新增外壳测试、背景资源和 scoped planning；Task 90 仍只有 scoped planning，尚未改 `server.py`。
+- Task 90 已到生产代码门禁并暂停，等待 Task 20 释放 `server.py`；Task 80 继续 Phase 1，Task 20 继续 Task 4 GREEN。
+- `web-design-guidelines` 最新规则首次通过 PowerShell 获取时 30 秒超时，未返回内容、未写文件；下一次改用 GitHub 另一原始地址与系统下载器，不重复相同调用。
+- `web-design-guidelines` 第二次通过 GitHub 备用原始地址和 `curl` 获取也在 20 秒无数据超时；停止远程重试，后续使用已安装 Skill 规则并明确该网络限制。
+- Task 90 已完成测量和 RED，线程按门禁暂停等待 Task 20；Task 20 Task 4 目标测试 40/40 通过，正在提交后继续 Tasks 5–8；Task 80 Phase 1 自动化已 GREEN，正在做规范和多尺寸视觉检查。
+- 当前 20 与 80 的未提交文件仍严格符合边界：20 未触碰前端，80 未触碰 `web/app.js` 或业务后端。
+- Task 20 Task 4 已提交为 `8c566ff`，40/40 目标测试通过；当前进入 Task 5 原子整组保存和批次冲突保护测试。
+- Task 80 Phase 1 静态与可访问性契约已 GREEN，正在 I 盘临时映射上做桌面、平板、移动端浏览器视觉检查；未启动正式服务或读取正式数据。
+- Task 80 的静态预览映射已建立，正在连接浏览器运行时；Task 20 继续为整组保存补成功与冲突场景测试。
+- Task 80 浏览器运行时已连接并取得 viewport 能力；Task 20 决定用纯函数测试覆盖原子性边界，再加轻量 handler 测试验证新路径和 409/404/400 映射，不启动真实服务。
+- Task 80 同步预览后页面已正常加载，但全页截图接口在捕获阶段超时；未执行写操作。已改用 DOM/计算样式验证桌面结构、纹理和溢出，并准备使用裁剪截图补视觉证据，不重复原失败方式。
+- 已完成发布前只读数据/端口核对；最终集成前必须以当前 `11EB...95BF` 正式资料库为源在 I 盘建立恢复点，不能使用旧 `13A5...D8B` 覆盖用户的新操作。
+## 2026-07-30 交接点续跑
+
+- 已重新读取 `AGENTS.md`、`MEMORY.md`、`handoff.md`、`task_plan.md`、`findings.md` 与 `progress.md`。
+- 已恢复 Codex UI 工作列表；当前进行项是核对并续跑 Task 20/80/90。
+- 系统 Python 恢复脚本再次报编码初始化错误，已记录且不重复尝试相同失败路径。
+- Task 20 可见线程实时状态为 `active/inProgress`，已处于 Task 5 原子整组保存实现阶段；继续沿原线程执行，没有创建替代任务。
+- Task 80 的旧“等待设计确认”轮次已被后续 Phase 1 实施指令覆盖；总控仅追踪最新实施轮次，不回退到旧确认节点。
+- Task 80 实时状态为 `active/inProgress`，正在补 Phase 1 的浏览器视觉证据；没有修改 `web/app.js`。
+- Task 90 实时状态为 `idle`，已完成真实性能基线与 `test_performance_pruning.py` RED；暂停原因仅为 Task 20 正在修改同一个 `server.py`，不是任务失败。
+- Task 20 已提交 Task 5 `9004059 feat: save pending page groups atomically`，目标测试 47/47；现进入 Task 6 导入阶段稳定分组。
+- Task 80 Phase 1 已改 `web/index.html`、`web/app.css`、新增背景资源与外壳测试；桌面浏览器证据可用，移动截图能力受本机工具限制，继续用无新增依赖的现有浏览器方式取证。
+- Task 20 已提交 Task 6 `8b2f111 feat: group imported pages by existing names`，目标测试 4/4；现进入 Task 7 离线黄金评测适配。
+- Task 80 Phase 1 已提交 `2198ccc feat: establish responsive workbench shell`，验证记录提交 `5e89826`；工作树干净，停在 Phase 2 门禁前。
