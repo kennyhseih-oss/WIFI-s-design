@@ -759,6 +759,7 @@ def asset_is_stored_for_composition(asset: dict, projects_by_id: dict[str, dict]
 def prune_composition_sources(library: dict) -> bool:
     assets_by_id = {str(asset.get("id")): asset for asset in library.get("assets", []) if asset.get("id")}
     projects_by_id = {str(project.get("id")): project for project in library.get("projects", []) if project.get("id")}
+    page_catalog = build_page_type_catalog(library)
     changed = False
     for page in library.get("composition", []):
         if not isinstance(page, dict):
@@ -772,7 +773,7 @@ def prune_composition_sources(library: dict) -> bool:
                 continue
             if not asset_is_stored_for_composition(asset, projects_by_id):
                 continue
-            if page_type not in normalize_asset_page_types(asset.get("page_types"), str(asset.get("category") or "待确认"), str(asset.get("object_type") or ""), asset=asset, library=library, project=projects_by_id.get(str(asset.get("project_id")))):
+            if page_type not in normalize_asset_page_types(asset.get("page_types"), str(asset.get("category") or "待确认"), str(asset.get("object_type") or ""), page_catalog=page_catalog, asset=asset, library=library, project=projects_by_id.get(str(asset.get("project_id")))):
                 continue
             valid_sources.append(str(source_id))
         valid_sources = list(dict.fromkeys(valid_sources))[:100]
