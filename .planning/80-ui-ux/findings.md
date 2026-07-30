@@ -135,3 +135,18 @@
 - 顶栏和 sticky 侧栏已具备稳定定位上下文；纹理伪元素只应绑定这两处，平板断点把侧栏改为 `position: relative` 以保持伪元素裁切，不允许落到正文表面。
 - 2026-07-30 最新 Web Interface Guidelines 复核发现 Phase 1 外壳还应补齐：与 `--chrome` 一致的 `theme-color`、跳到主内容的 skip link、任务数值 `tabular-nums`、按钮/summary 的 `touch-action: manipulation`。这些均是静态外壳契约，可在不碰 `web/app.js` 的前提下用 TDD 补齐。
 - 现有 `web/app.css` 多个旧组件仍用 `outline: none` 搭配边框/背景变化；本轮新增控件已有显式 `focus-visible`，全站旧组件焦点统一审计保留到 Phase 4，Phase 1 不扩张为无关重写。
+# 2026-07-30 页面识别分组 UI 实施发现
+
+- Task 80 已从 `5e89826` 通过 `git merge --ff-only main` 安全快进到 `main@4b18890`，工作区在快进前保持干净，未 rebase/reset/强推。
+- 当前 `web/app.js` 仍以逐页 `pageNameControlsHtml()` 呈现分类编辑器；`recognizePageNames()` 成功后只刷新项目并显示“页面类型识别完成”状态，尚未渲染 `page-name-groups` 分组结果。
+- Phase 1 已提供顶部 `pendingPageTask` / `pendingPageCount` 外壳和响应式工作台，本轮复用，不重做外壳。
+- 本轮只消费稳定分组字段 `group_id/chapter/role/space/candidate_label/representative_slide_number/slide_numbers/evidence_summary`，整组保存沿用后端既有请求字段；不修改 API、识别规则或正式数据。
+- `server.py` 已提供 `/api/projects/{projectId}/page-name-groups/{groupId}` POST 路由和 `save_page_name_group()`；保存前校验 `expected_batch_id`，前端必须原样呈现 400/409 错误并只在整组成功后刷新。
+- Windows PowerShell 不展开 `test_*.py` 供 `rg` 使用，导致一次只读检索部分失败；后续统一改用 `rg -g`，不重复该命令。
+- 整组保存的既有分类键为 `prefix_id` 与 `suffix`（后端也接受完整 `label`）；前端将使用现有 `splitPageName()`、`pageNameSuffixes()` 和 `buildPageNamePayload()`，不引入新的分类语义。
+- `save_page_name_group()` 在写入成员前先验证批次、分组和分类；响应包含 `saved_slide_numbers/skipped_slide_numbers/remaining_groups`。前端只在 HTTP 成功后刷新，400/409 不得显示局部成功。
+- 分组无需额外 GET：最新资料库中的 `project.page_name_recognition` 已持久化 `batch_id/groups/pending/candidate`。代表图可按 `representative_slide_number` 映射现有 `project.slides[].preview_url`。
+- 顶部待确认页计数应从当前 groups 的 `slide_numbers` 去重计算，避免把已人工保存或已移除分组的页面再次计入。
+- 2026-07-30 已重新获取最新 Web Interface Guidelines；本轮新增 UI 重点门禁为：原生语义控件、表单标签、`focus-visible`、异步 `aria-live`、按钮请求中即时禁用/忙碌、图片尺寸与 lazy loading、长文本断行、44px 触控目标和 reduced-motion 兼容。
+- 正式服务将数据目录固定在源码旁且端口固定为 8765，因此浏览器验收不能直接启动项目服务；本轮在 I 盘临时目录使用最小只读 mock 服务，静态读取当前 `web/`，不导入 `server.py`、不执行迁移、不接触正式 `workspace_data`。
+- 完成门禁时本地 `main` 已由 Task 20 前进到 `8030c7f`；`4b18890..8030c7f` 仅包含 Task 20 planning、`page_structure_recognition.py`、`server.py` 及 Python 测试，未触及 Task 80 的 `web/` 或前端测试。本分支不再次同步、不改 main，保留由 00 集成。
