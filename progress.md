@@ -290,3 +290,47 @@
 - 已向 10–90 九个线程发送统一职责通知；线程均已回到 idle/已读回执状态，10 已明确确认，其他线程已接收并完成本轮通知处理。
 - 文档结构检查通过：自动分派规则 6/6、固定职责 9/9；受保护路径被 Git 跟踪文件 0；`git diff --check` 通过。
 - 00 已提交 `fa8cc11 docs: define automatic task routing boundaries`，主分支保持 `main`，未修改业务代码和正式数据。
+
+## 2026-07-29 可见任务线程治理补充
+
+- 已核对现有规则：单任务自主交付和一跳转交已存在，但旧第 5.1.8 条把内部调用描述为“无需用户监视”，与用户要求侧边栏可见并行状态冲突。
+- 已更新 `docs/multi-task-development-governance.md`：增加可见任务线程与 Git worktree 的双层定义，要求多任务公布线程、职责、边界和统一发布状态；来源任务转交后退出，目标任务直接交付，00 等全部完成后统一发布。
+- 已更新 `docs/codex-task-setup-guide.md`：增加多任务侧边栏可见流程，并明确内部代理/worktree 不能冒充可见线程，缺少线程时必须如实说明。
+- 已更新 `handoff.md`、`findings.md` 和根 `task_plan.md`，记录本轮治理决策、范围和系统 Python 恢复脚本错误。
+- 已验证：文档关键规则存在，`git diff --check` 通过，受保护路径 Git 跟踪数为 0，当前服务 `/api/health` 返回 200；本轮不需重启服务。
+
+## 2026-07-29 图片删除偏好与近似素材去重
+
+- 已只读核对正式图库：787 个素材，158 个人工删除记录（149 `manual-delete`、9 `manual-page-delete`）；当日新增/修改删除记录 121 个。
+- 已创建正式资料库恢复点 `I:\Codex镜像\codex临时文件\mur-design-deletion-memory-20260729-081418`；源与备份 `library.json` SHA-256 均为 `5E54E5CEC6A13A6F022C2A02DBE42F48285D6894735BEA453005E9ABBFC6C70B`。
+- 已确认当前库没有重复 `content_hash` 组；现有 exact 去重函数会物理删除重复 PNG，近似去重前必须改为保留原图和关系记录。
+- 旧 Task 30 worktree 与最新 `main` 冲突，合并已 abort；没有改写分支。已从最新 `main` 建立可见线程 `019fab3b-f104-70c1-8503-68760a39b3ee`，当前由 Task 30 实现规则，00 等待其交付。
+
+## 2026-07-29 图片删除偏好与近似素材去重交付完成
+
+- Task 30 已完成实现并以业务功能基线提交 `519ccc9` 合入 `main`；Task 30 `39/39`、完整 Python `137/137`、Python 编译、全部 Node 回归、前端语法和 `git diff --check` 均通过。
+- 已在 I 盘备份副本上完成迁移预览；连续两次运行逐字节一致。迁移前哈希为 `5E54...C70B`，正式迁移后为 `13A5...D8B`。
+- 正式图库保持 787 个素材和 158 个人工删除；新增 158 条独立排除记忆，人工分类变化 0，原始 PNG 均保留。现有库没有完全重复组，因此未生成当前 `duplicate_of` 关系。
+- 正式服务已重启到 PID `12968`；`http://127.0.0.1:8765/api/health` 返回 200，`server-error.log` 为 0 字节。
+- 已处理并记录旧 Task 30 分支冲突、中文路径字面量、PowerShell `$PID` 保留变量、`File.Replace(..., null)` 和两处内容规则幂等问题；均未造成正式数据丢失或人工分类变化。
+
+## 2026-07-29 临时子任务生命周期规则
+
+- 已按用户确认更新治理：00 可在并行收益明确时创建临时子任务，无需为每次临时并行重复确认；固定 `10` 至 `90` 不复制、不替代、不归档。
+- 临时子任务必须归属固定任务、目标和边界明确、不得递归创建；同文件或公共接口不得并发写入，正式数据和发布仍由 00 控制。
+- 临时成果合入后立即归档线程并清理无用 worktree。Codex 以归档实现从正常侧边栏移除，并保留审计记录。
+- 本轮只更新治理和长期记录，未创建新的任务，未修改业务代码、依赖或正式 `workspace_data`。
+- `session-catchup.py` 因系统 Python 初始化错误未能运行；未重复尝试，已依据现有 planning、handoff 和 Git 状态恢复上下文。
+
+## 2026-07-30 结构化页面分类与全站 UI 设计启动
+
+- 已完成页面分类需求澄清：固定章节、可变空间组、开放故事线、中英文标题别名、已有名称优先和代表页批量归类均获用户确认。
+- 已新增设计文档 `docs/superpowers/specs/2026-07-30-structured-page-classification-design.md`，覆盖识别架构、状态与数据边界、网页契约、异常处理、测试、分阶段上线和回滚。
+- 当前只写设计与规划，没有修改页面识别代码、正式数据、依赖或运行服务。
+- 已把全站 UI 合理化与视觉优化转交现有 Task 80 长期线程；Task 80 使用 `frontend-design` 和 `web-design-guidelines`，先做盘点与设计，不修改 Task 20 识别规则。
+- Task 20 与 Task 80 当前并行范围互不写同一业务文件：Task 20 设计文档由 00 固化，Task 80 在独立 scoped planning 中产出 UI 方案；实施阶段再按文件边界协调。
+- 已把用户提供的背景图备份到 `I:\Codex镜像\codex临时文件\mur-design-ui-assets\20260730\bronze-texture-background.png`；源/备份 SHA-256 均为 `C6F745B75A282B0E034BD9284B8DFA7FBC932DC57E0A4EE29B8CDCF15BF77F6A`，Task 80 已收到稳定路径。
+- 已把“增加每个按键反馈速度”的需求转交现有 Task 90 长期线程；Task 90 使用 `performance`，先提交真实基线、瓶颈和文件范围，不与 Task 20/80 并发修改共享前端文件。
+- 用户已授权 00 代为审阅页面分类设计并按真实使用持续迭代；不再等待一次性完美设计。
+- 已新增 `docs/superpowers/plans/2026-07-30-structured-page-classification-plan.md`，把 Task 20 拆为现有名称目录、章节/空间状态机、待确认分组、后端集成、原子整组保存、导入触发、评测门禁和完整验证八个 TDD 任务。
+- 计划明确 Task 20 暂不修改 `web/app.js`/`web/app.css`，待 API 稳定后交给 Task 80，实现期间与 Task 90 保持共享文件隔离。

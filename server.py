@@ -174,6 +174,137 @@ def page_classification_role(slide_or_classification: dict | None) -> str:
     return "project-info"
 
 
+TEXT_ASSET_CATEGORY = "文字/版式元素"
+TEXT_ASSET_OBJECT_TYPES = {"标题文字", "装饰文字", "版式装饰", "其他版式元素"}
+TEXT_ASSET_MARKERS = ("text", "font", "shadow", "glow", "文字", "字体", "阴影", "字影")
+
+
+def _is_transparent_black_text_render(asset: dict, image_path: Path | None = None) -> bool:
+    """Detect low-opacity black shape exports used for text/shadow overlays."""
+    if not asset.get("filled_shape_asset") or image_path is None or not image_path.exists():
+        return False
+    try:
+        slide_area = float(asset.get("slide_area", 1) or 1)
+    except (TypeError, ValueError):
+        return False
+    if slide_area > 0.06:
+        return False
+    try:
+        from PIL import Image, ImageStat
+
+        with Image.open(image_path) as source:
+            rgba = source.convert("RGBA")
+            red, green, blue, alpha = rgba.getextrema()
+            if max(red[1], green[1], blue[1]) > 8 or not 0 < alpha[1] <= 180:
+                return False
+            alpha_channel = rgba.getchannel("A")
+            opacity_ratio = ImageStat.Stat(alpha_channel).mean[0] / alpha[1]
+            width, height = rgba.size
+            small_width = max(1, min(128, width))
+            small_height = max(1, min(128, height))
+            mask = alpha_channel.resize((small_width, small_height), Image.Resampling.BILINEAR).point(
+                lambda value: 255 if value > 12 else 0
+            )
+            pixels = mask.tobytes()
+            visited = bytearray(len(pixels))
+            components = 0
+            for index, value in enumerate(pixels):
+                if not value or visited[index]:
+                    continue
+                components += 1
+                stack = [index]
+                visited[index] = 1
+                while stack:
+                    current = stack.pop()
+                    y, x = divmod(current, small_width)
+                    for dy in (-1, 0, 1):
+                        for dx in (-1, 0, 1):
+                            if not dx and not dy:
+                                continue
+                            ny, nx = y + dy, x + dx
+                            if 0 <= ny < small_height and 0 <= nx < small_width:
+                                neighbor = ny * small_width + nx
+                                if pixels[neighbor] and not visited[neighbor]:
+                                    visited[neighbor] = 1
+                                    stack.append(neighbor)
+    except (OSError, ValueError, ZeroDivisionError):
+        return False
+    if opacity_ratio > 0.2:
+        return False
+    if components >= 2:
+        return True
+    return width <= 220 and height <= 220 and opacity_ratio <= 0.1
+
+
+def is_non_material_text_asset(
+    asset: dict | None,
+    result: dict | None = None,
+    image_path: Path | None = None,
+) -> bool:
+    """Identify text/shadow renders that should never become reusable materials."""
+    value = asset if isinstance(asset, dict) else {}
+    candidate = result if isinstance(result, dict) else value.get("recognition_draft")
+    candidate = candidate if isinstance(candidate, dict) else value
+    category = canonical_category(str(candidate.get("category") or value.get("category") or "").strip())
+    object_type = str(candidate.get("object_type") or value.get("object_type") or "").strip()
+    if category == TEXT_ASSET_CATEGORY or object_type in TEXT_ASSET_OBJECT_TYPES:
+        return True
+    if str(value.get("content_kind") or "").strip().lower() in {"text", "text-overlay", "text-shadow", "decorative-text"}:
+        return True
+    shape_name = str(value.get("source_shape_name") or "").strip().lower()
+    if value.get("filled_shape_asset") and any(marker in shape_name for marker in TEXT_ASSET_MARKERS):
+        return True
+    if _is_transparent_black_text_render(value, image_path=image_path):
+        return True
+    return False
+
+
+def apply_non_material_asset_policy(asset: dict, result: dict | None = None) -> bool:
+    """Exclude text/shadow assets while retaining the original file and record."""
+    # A user decision is authoritative; automated content rules cannot rewrite it.
+    source = str(asset.get("classification_source") or "").strip()
+    if source in {"manual", "manual-review", "manual-delete", "manual-page-delete"}:
+        return False
+    target_reason = "字体或文字阴影没有方案制作价值，保留原图但不进入可用素材"
+    try:
+        category_confidence = float(asset.get("category_confidence", 0) or 0)
+    except (TypeError, ValueError):
+        category_confidence = 0.0
+    if (
+        source == "content-rule"
+        and asset.get("category") == TEXT_ASSET_CATEGORY
+        and asset.get("subcategory") == "装饰文字"
+        and asset.get("object_type") == "装饰文字"
+        and category_confidence >= 0.95
+        and asset.get("classification_reason") == target_reason
+        and asset.get("excluded") is True
+        and asset.get("classified_at")
+        and "recognition_draft" not in asset
+        and "review_state" not in asset
+    ):
+        return False
+    image_path = None
+    filename = str(asset.get("filename") or "").strip()
+    if filename:
+        image_path = ASSETS_DIR / Path(filename).name
+    if not is_non_material_text_asset(asset, result, image_path=image_path):
+        return False
+    asset.update({
+        "category": TEXT_ASSET_CATEGORY,
+        "subcategory": "装饰文字",
+        "object_type": "装饰文字",
+        "page_types": [],
+        "category_confidence": max(0.95, float((result or {}).get("confidence", 0) or 0)),
+        "classification_source": "content-rule",
+        "classification_reason": target_reason,
+        "classified_at": now_iso(),
+        "excluded": True,
+    })
+    asset.pop("recognition_draft", None)
+    asset.pop("review_state", None)
+    return True
+
+
 def build_page_type_catalog(library: dict | None = None) -> list[tuple[str, str]]:
     library = library if isinstance(library, dict) else {}
     labels: list[str] = []
@@ -1828,9 +1959,11 @@ def read_library() -> dict:
         library.setdefault("composition_template_project_id", "")
         library.setdefault("classification_memory", [])
         library.setdefault("asset_classification_memory", [])
+        library.setdefault("asset_exclusion_memory", [])
         library["page_name_prefixes"] = normalize_page_name_prefixes(library)
         library["taxonomy"] = normalize_taxonomy(library.get("taxonomy"))
         library["page_types"] = [{"key": key, "label": label} for key, label in build_page_type_catalog(library)]
+        apply_asset_exclusion_memory(library)
         with LIBRARY_CACHE_LOCK:
             LIBRARY_CACHE = copy.deepcopy(library)
             LIBRARY_CACHE_MTIME_NS = mtime_ns
@@ -2025,6 +2158,125 @@ def remembered_asset_result(library: dict, asset: dict, project: dict, slide: di
         "confidence": 1.0,
         "reason": "沿用已确认的图片分类",
     }, asset, project, slide)
+
+
+CONTENT_HASH_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+NEAR_DUPLICATE_CONFIDENCE_THRESHOLD = 0.98
+
+
+def normalized_content_hash(value: object) -> str:
+    candidate = str(value or "").strip().lower()
+    return candidate if CONTENT_HASH_RE.fullmatch(candidate) else ""
+
+
+def is_manual_priority_asset(asset: dict) -> bool:
+    source = str(asset.get("classification_source") or "").strip()
+    if source in {"manual", "manual-review", "manual-draft"}:
+        return True
+    draft = asset.get("recognition_draft")
+    return isinstance(draft, dict) and str(draft.get("classification_source") or "").strip() == "manual-draft"
+
+
+def remember_manual_asset_exclusion(library: dict, asset: dict) -> dict | None:
+    """Record a recoverable manual exclusion preference keyed by a verified content hash."""
+    content_hash = normalized_content_hash(asset.get("content_hash"))
+    if not content_hash:
+        return None
+    source = str(asset.get("classification_source") or "manual-delete").strip()
+    if source not in {"manual-delete", "manual-page-delete"}:
+        source = "manual-delete"
+    memory = library.setdefault("asset_exclusion_memory", [])
+    record = next((item for item in memory if isinstance(item, dict) and item.get("id") == f"asset-exclusion:{content_hash}"), None)
+    if record is None:
+        record = {
+            "id": f"asset-exclusion:{content_hash}",
+            "content_hash": content_hash,
+            "decision": "exclude",
+            "events": [],
+        }
+        memory.append(record)
+    event = {
+        "asset_id": str(asset.get("id") or ""),
+        "project_id": str(asset.get("project_id") or ""),
+        "source": source,
+        "source_pages": sorted(asset_source_pages(asset)),
+        "reason": str(asset.get("classification_reason") or "manual exclusion"),
+        "created_at": now_iso(),
+    }
+    event_key = "|".join((event["asset_id"], event["project_id"], event["source"], ",".join(str(page) for page in event["source_pages"])))
+    event["event_key"] = event_key
+    events = [item for item in record.get("events", []) if isinstance(item, dict)]
+    event_exists = any(
+        str(item.get("event_key") or "") == event_key
+        or (
+            not item.get("event_key")
+            and str(item.get("asset_id") or "") == event["asset_id"]
+            and str(item.get("project_id") or "") == event["project_id"]
+            and str(item.get("source") or "") == event["source"]
+            and sorted(item.get("source_pages") or []) == event["source_pages"]
+        )
+        for item in events
+    )
+    if not event_exists:
+        record["events"] = events + [event]
+        record["updated_at"] = event["created_at"]
+    record["source"] = source
+    record["reason"] = event["reason"]
+    if "updated_at" not in record:
+        record["updated_at"] = event["created_at"]
+    return record
+
+
+def backfill_manual_asset_exclusion_memory(library: dict) -> int:
+    """Backfill exclusion memory from legacy manual decisions without changing assets."""
+    before = {
+        (str(record.get("id") or ""), str(event.get("event_key") or ""))
+        for record in library.get("asset_exclusion_memory", [])
+        if isinstance(record, dict)
+        for event in record.get("events", [])
+        if isinstance(event, dict)
+    }
+    for asset in library.get("assets", []):
+        if str(asset.get("classification_source") or "").strip() not in {"manual-delete", "manual-page-delete"}:
+            continue
+        remember_manual_asset_exclusion(library, asset)
+    after = {
+        (str(record.get("id") or ""), str(event.get("event_key") or ""))
+        for record in library.get("asset_exclusion_memory", [])
+        if isinstance(record, dict)
+        for event in record.get("events", [])
+        if isinstance(event, dict)
+    }
+    return len(after - before)
+
+
+def remembered_asset_exclusion(library: dict, asset: dict) -> dict | None:
+    content_hash = normalized_content_hash(asset.get("content_hash"))
+    if not content_hash or is_manual_priority_asset(asset):
+        return None
+    for record in reversed(library.get("asset_exclusion_memory", [])):
+        if not isinstance(record, dict) or record.get("decision") != "exclude":
+            continue
+        if normalized_content_hash(record.get("content_hash")) == content_hash:
+            return record
+    return None
+
+
+def apply_asset_exclusion_memory(library: dict) -> int:
+    changed = 0
+    for asset in library.get("assets", []):
+        record = remembered_asset_exclusion(library, asset)
+        if record is None:
+            continue
+        if not asset.get("excluded"):
+            asset["excluded"] = True
+            changed += 1
+        if asset.get("exclusion_memory_id") != record.get("id"):
+            asset["exclusion_memory_id"] = record.get("id")
+            changed += 1
+        if asset.get("classification_source") in {None, "", "stored", "memory"}:
+            asset["classification_source"] = "memory-exclusion"
+    return changed
 
 
 def is_manual_saved_asset(asset: dict) -> bool:
@@ -2683,7 +2935,9 @@ def asset_source_pages(asset: dict) -> set[int]:
 def duplicate_priority(asset: dict) -> tuple[int, int, str]:
     source = str(asset.get("classification_source") or "")
     source_score = {
-        "manual": 50,
+        "manual": 100,
+        "manual-review": 95,
+        "manual-draft": 90,
         "memory": 45,
         "page-rule": 40,
         "manual-effect-page": 40,
@@ -2696,58 +2950,105 @@ def duplicate_priority(asset: dict) -> tuple[int, int, str]:
 
 
 def deduplicate_library_assets(library: dict) -> int:
-    """Merge identical images within each project while preserving every source page."""
+    """Choose deterministic representatives without deleting source assets or files."""
     grouped: dict[tuple[str, str], list[dict]] = {}
     for asset in library.get("assets", []):
-        digest = str(asset.get("content_hash") or "").strip()
+        digest = normalized_content_hash(asset.get("content_hash"))
         project_id = str(asset.get("project_id") or "").strip()
         if digest and project_id:
             grouped.setdefault((project_id, digest), []).append(asset)
-    replacements: dict[str, str] = {}
-    removed_ids: set[str] = set()
     changed = 0
     for group in grouped.values():
         if len(group) < 2:
             continue
         canonical = max(group, key=duplicate_priority)
-        pending_source = next((item for item in group if item.get("review_state") == "pending" and isinstance(item.get("recognition_draft"), dict)), None)
-        if pending_source is not None and canonical.get("review_state") != "pending":
-            canonical["review_state"] = "pending"
-            canonical["recognition_draft"] = dict(pending_source["recognition_draft"])
-        occurrences = []
-        for asset in group:
-            occurrences.extend(asset_occurrences(asset))
-        deduped_occurrences = {}
-        for item in occurrences:
-            key = (str(item.get("project_id") or ""), int(item.get("source_page", 0) or 0))
-            deduped_occurrences[key] = item
-        ordered = sorted(deduped_occurrences.values(), key=lambda item: int(item.get("source_page", 0) or 0))
-        canonical["source_occurrences"] = ordered
-        canonical["source_pages"] = [int(item["source_page"]) for item in ordered]
-        canonical["source_page"] = canonical["source_pages"][0] if canonical["source_pages"] else canonical.get("source_page")
-        canonical["source_name"] = canonical.get("source_name") or (ordered[0].get("source_name") if ordered else "")
+        canonical_id = str(canonical.get("id") or "")
+        if not canonical_id:
+            continue
+        canonical_changed = (
+            canonical.get("is_representative") is not True
+            or canonical.get("representative_id") != canonical_id
+            or canonical.get("representative_reason") != "exact-content-hash"
+            or any(key in canonical for key in ("duplicate_of", "duplicate_relation", "duplicate_confidence"))
+        )
+        if canonical_changed:
+            canonical["is_representative"] = True
+            canonical["representative_id"] = canonical_id
+            canonical["representative_reason"] = "exact-content-hash"
+            changed += 1
+        canonical.pop("duplicate_of", None)
+        canonical.pop("duplicate_relation", None)
+        canonical.pop("duplicate_confidence", None)
         for duplicate in group:
             if duplicate is canonical:
                 continue
             duplicate_id = str(duplicate.get("id") or "")
-            canonical_id = str(canonical.get("id") or "")
             if not duplicate_id or not canonical_id:
                 continue
-            replacements[duplicate_id] = canonical_id
-            removed_ids.add(duplicate_id)
-            duplicate_path = ASSETS_DIR / Path(str(duplicate.get("filename") or "")).name
-            canonical_path = ASSETS_DIR / Path(str(canonical.get("filename") or "")).name
-            if duplicate_path != canonical_path:
-                duplicate_path.unlink(missing_ok=True)
-            changed += 1
-    if not removed_ids:
-        return 0
-    library["assets"] = [asset for asset in library.get("assets", []) if str(asset.get("id") or "") not in removed_ids]
-    for page in library.get("composition", []):
-        if not isinstance(page, dict):
+            if duplicate.get("duplicate_of") != canonical_id or duplicate.get("duplicate_relation") != "exact-content-hash":
+                duplicate["duplicate_of"] = canonical_id
+                duplicate["representative_id"] = canonical_id
+                duplicate["duplicate_relation"] = "exact-content-hash"
+                duplicate["duplicate_confidence"] = 1.0
+                duplicate["is_representative"] = False
+                changed += 1
+
+    near_groups: dict[tuple[str, str], list[dict]] = {}
+    for asset in library.get("assets", []):
+        group_id = str(asset.get("near_duplicate_group") or asset.get("similarity_group") or "").strip()
+        project_id = str(asset.get("project_id") or "").strip()
+        if group_id and project_id:
+            near_groups.setdefault((project_id, group_id), []).append(asset)
+    for group in near_groups.values():
+        if len(group) < 2:
             continue
-        sources = page.get("sources") if isinstance(page.get("sources"), list) else []
-        page["sources"] = list(dict.fromkeys(replacements.get(str(source), str(source)) for source in sources))
+        if any(asset.get("duplicate_relation") == "exact-content-hash" for asset in group):
+            continue
+        confidences = []
+        for asset in group:
+            try:
+                confidences.append(float(asset.get("near_duplicate_confidence", asset.get("duplicate_confidence", asset.get("similarity_score", 0))) or 0))
+            except (TypeError, ValueError):
+                confidences.append(0.0)
+        confidence = min(confidences) if confidences else 0.0
+        if confidence < NEAR_DUPLICATE_CONFIDENCE_THRESHOLD:
+            for asset in group:
+                asset.pop("duplicate_of", None)
+                asset.pop("representative_id", None)
+                asset["is_representative"] = False
+                if asset.get("duplicate_relation") != "near-duplicate-pending":
+                    asset["duplicate_relation"] = "near-duplicate-pending"
+                    asset["duplicate_confidence"] = confidence
+                    changed += 1
+            continue
+        canonical = max(group, key=duplicate_priority)
+        canonical_id = str(canonical.get("id") or "")
+        if not canonical_id:
+            continue
+        canonical_changed = (
+            canonical.get("is_representative") is not True
+            or canonical.get("representative_id") != canonical_id
+            or canonical.get("representative_reason") != "near-duplicate-high-confidence"
+            or any(key in canonical for key in ("duplicate_of", "duplicate_relation", "duplicate_confidence"))
+        )
+        canonical["is_representative"] = True
+        canonical["representative_id"] = canonical_id
+        canonical["representative_reason"] = "near-duplicate-high-confidence"
+        if canonical_changed:
+            changed += 1
+        canonical.pop("duplicate_of", None)
+        canonical.pop("duplicate_relation", None)
+        canonical.pop("duplicate_confidence", None)
+        for duplicate in group:
+            if duplicate is canonical or not duplicate.get("id"):
+                continue
+            if duplicate.get("duplicate_of") != canonical_id or duplicate.get("duplicate_relation") != "near-duplicate":
+                duplicate["duplicate_of"] = canonical_id
+                duplicate["representative_id"] = canonical_id
+                duplicate["duplicate_relation"] = "near-duplicate"
+                duplicate["duplicate_confidence"] = confidence
+                duplicate["is_representative"] = False
+                changed += 1
     return changed
 
 
@@ -3269,6 +3570,8 @@ def save_pptx_filled_shape_asset(shape, preview_path: Path | None, path: Path, p
         "source_shape_key": f"slide-{slide_index}-shape-{int(getattr(shape, 'shape_id', 0) or 0)}",
         "source_shape_name": str(getattr(shape, "name", "装饰图片") or "装饰图片")[:120],
     }
+    if getattr(shape, "has_text_frame", False) and str(getattr(shape, "text", "") or "").strip():
+        asset["content_kind"] = "text-overlay"
     return asset, destination
 
 
@@ -3859,6 +4162,34 @@ def normalize_project_slide_numbers(project: dict, raw_numbers: object) -> list[
     return numbers
 
 
+def page_role_allows_asset_storage(slide: dict | None) -> bool:
+    """Only named material pages and effect pages contribute reusable assets."""
+    return page_classification_role(slide) not in {"cover", "project-info"}
+
+
+def eligible_asset_page_numbers(project: dict, numbers: list[int] | None = None) -> list[int]:
+    slides = [slide for slide in project.get("slides", []) if isinstance(slide, dict) and not slide.get("deleted")]
+    valid = {int(slide.get("number", 0) or 0) for slide in slides if int(slide.get("number", 0) or 0) > 0}
+    selected = valid if numbers is None else {int(number) for number in numbers if str(number).isdigit() and int(number) in valid}
+    return sorted(
+        number
+        for number in selected
+        if page_role_allows_asset_storage(next((slide for slide in slides if int(slide.get("number", 0) or 0) == number), None))
+    )
+
+
+def prune_asset_page_numbers_for_roles(project: dict) -> bool:
+    current = project.get("asset_page_numbers")
+    if not isinstance(current, list):
+        return False
+    filtered = eligible_asset_page_numbers(project, current)
+    normalized_current = sorted({int(number) for number in current if str(number).isdigit()})
+    if filtered == normalized_current:
+        return False
+    project["asset_page_numbers"] = filtered
+    return True
+
+
 def set_project_storage_mode(library: dict, project: dict, mode: str, slide_numbers: object = None) -> list[dict]:
     if mode not in {"assets", "template"}:
         raise ValueError("储存方式只能选择学习模板或保存图片并分类")
@@ -3897,10 +4228,11 @@ def set_project_storage_mode(library: dict, project: dict, mode: str, slide_numb
         assets = restore_project_assets(library, project)
     else:
         assets = project_assets
-    project["asset_page_numbers"] = numbers
+    project["asset_page_numbers"] = eligible_asset_page_numbers(project, numbers)
     project["assets_saved"] = True
     project["storage_mode"] = "assets"
-    project["recognition"] = {"status": "stored", "provider": None, "completed": 0, "total": sum(1 for asset in assets if int(asset.get("source_page", 0) or 0) in numbers)}
+    stored_numbers = set(project["asset_page_numbers"])
+    project["recognition"] = {"status": "stored", "provider": None, "completed": 0, "total": sum(1 for asset in assets if asset_source_pages(asset) & stored_numbers)}
     refresh_project_counts(project, library.get("assets", []))
     return assets
 
@@ -4394,16 +4726,41 @@ def recognition_candidates(
         for slide in project.get("slides", [])
         if not slide.get("deleted")
     }
+    slides_by_number = {
+        int(slide.get("number", 0) or 0): slide
+        for slide in project.get("slides", [])
+        if int(slide.get("number", 0) or 0) > 0
+    }
+
+    def asset_page_is_reusable(asset: dict) -> bool:
+        source_pages = asset_source_pages(asset)
+        matched = [slides_by_number[page] for page in source_pages if page in slides_by_number]
+        return not matched or any(page_role_allows_asset_storage(slide) for slide in matched)
+
+    def is_hidden_duplicate(asset: dict) -> bool:
+        if is_manual_priority_asset(asset):
+            return False
+        duplicate_of = str(asset.get("duplicate_of") or "").strip()
+        if not duplicate_of:
+            return False
+        return any(
+            str(candidate.get("id") or "") == duplicate_of and not candidate.get("excluded")
+            for candidate in library.get("assets", [])
+        )
+
     return [
         asset
         for asset in library.get("assets", [])
         if asset.get("project_id") == project_id
         and not asset.get("excluded")
+        and remembered_asset_exclusion(library, asset) is None
         and not is_style_reference_asset(asset)
         and not is_manual_saved_asset(asset)
+        and not is_hidden_duplicate(asset)
         and (include_review_pending or asset.get("review_state") != "pending")
         and (not selected_pages or bool(asset_source_pages(asset) & selected_pages))
         and (not active_pages or bool(asset_source_pages(asset) & active_pages))
+        and asset_page_is_reusable(asset)
         and (slide_number is None or slide_number in asset_source_pages(asset))
         and (not pending_only or asset.get("category") == "待确认")
     ]
@@ -4489,6 +4846,8 @@ def apply_recognition_result(
     result = dict(result)
     if project is not None and slide is not None:
         result = enforce_effect_page_policy(result, asset, project, slide)
+    if apply_non_material_asset_policy(asset, result):
+        return True
     source_labels = source_page_type_labels(asset, project=project)
     if source_labels:
         result["page_types"] = source_labels
@@ -4532,6 +4891,8 @@ def commit_recognition_draft(asset: dict, library: dict, project: dict) -> bool:
     }
     if slide is not None:
         result = enforce_effect_page_policy(result, asset, project, slide)
+    if apply_non_material_asset_policy(asset, result):
+        return True
     asset.update({
         "category": result["category"],
         "subcategory": result["subcategory"],
@@ -4987,6 +5348,10 @@ def migrate_library() -> None:
         changed = True
     if repair_effect_page_assets(library):
         changed = True
+    if backfill_manual_asset_exclusion_memory(library):
+        changed = True
+    if apply_asset_exclusion_memory(library):
+        changed = True
     if deduplicate_library_assets(library):
         changed = True
     for project in library.get("projects", []):
@@ -4994,6 +5359,8 @@ def migrate_library() -> None:
         for asset in project_assets:
             if asset.get("manual_target"):
                 asset["manual_target"] = False
+                changed = True
+            if apply_non_material_asset_policy(asset):
                 changed = True
             if (
                 canonical_category(str(asset.get("category") or "")) == STYLE_REFERENCE_CATEGORY
@@ -5010,6 +5377,10 @@ def migrate_library() -> None:
             project["legacy_excluded_asset_count"] = int(project.get("excluded_asset_count", 0) or 0)
             project["legacy_excluded_logo_count"] = int(project.get("excluded_logo_count", 0) or 0)
             for asset in project_assets:
+                if is_manual_priority_asset(asset) or str(asset.get("classification_source") or "") in {"manual-delete", "manual-page-delete"}:
+                    sync_asset_library_scope(asset)
+                    ensure_asset_taxonomy(asset, library=library, project=project)
+                    continue
                 asset.update({
                     "category": "待确认",
                     "subcategory": "",
@@ -5061,6 +5432,8 @@ def migrate_library() -> None:
         for slide in project.get("slides", []):
             if route_effect_page_assets(project, slide, library.get("assets", [])):
                 changed = True
+        if prune_asset_page_numbers_for_roles(project):
+            changed = True
         count_keys = ("asset_count", "total_asset_count", "style_reference_count", "excluded_asset_count", "excluded_logo_count")
         previous_counts = tuple(project.get(key) for key in count_keys)
         refresh_project_counts(project, library.get("assets", []))
@@ -5645,6 +6018,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 })
                 sync_asset_library_scope(asset)
                 asset.pop("classification_error", None)
+                remember_manual_asset_exclusion(library, asset)
             prune_composition_sources(library)
             for project in library.get("projects", []):
                 if project.get("id") in project_ids:
@@ -6102,6 +6476,7 @@ class AppHandler(BaseHTTPRequestHandler):
                     repair_effect_page_assets(library)
                 else:
                     unroute_effect_page_assets(project, slide, library.get("assets", []))
+                prune_asset_page_numbers_for_roles(project)
                 refresh_project_counts(project, library.get("assets", []))
                 prune_composition_sources(library)
                 write_library(library)
@@ -6144,6 +6519,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 target["excluded"] = True
                 target.pop("recognition_draft", None)
                 target.pop("review_state", None)
+                remember_manual_asset_exclusion(library, target)
                 sync_asset_library_scope(target)
                 project = next((item for item in library.get("projects", []) if item.get("id") == target.get("project_id")), None)
                 if project is not None:
@@ -6190,6 +6566,14 @@ class AppHandler(BaseHTTPRequestHandler):
                 target["classification_source"] = "stored"
                 target.pop("classification_reason", None)
                 target.pop("classified_at", None)
+            if apply_non_material_asset_policy(target, updates):
+                project = target_project
+                if project is not None:
+                    refresh_project_counts(project, library.get("assets", []))
+                prune_composition_sources(library)
+                write_library(library)
+                self.send_json({"asset": target})
+                return
             ensure_asset_taxonomy(
                 target,
                 reset_page_types=taxonomy_changed and "page_types" not in updates,
@@ -6291,6 +6675,7 @@ class AppHandler(BaseHTTPRequestHandler):
                     "classified_at": now_iso(),
                 })
                 sync_asset_library_scope(asset)
+                remember_manual_asset_exclusion(library, asset)
                 affected += 1
             project["slide_count"] = sum(1 for item in project.get("slides", []) if not item.get("deleted"))
             refresh_project_counts(project, library.get("assets", []))
