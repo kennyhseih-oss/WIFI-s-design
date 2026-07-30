@@ -1,5 +1,20 @@
 # 20 页面识别与分类记忆
 
+## 2026-07-30 结构化页面分类 Tasks 1-8
+
+| Task | Status | Scope |
+| --- | --- | --- |
+| 1. Existing-name catalog | complete | 纯模块目录与中英文归一化 |
+| 2. Chapter/space state | complete | 整份 PPT 章节与可变空间组 |
+| 3. Stable pending groups | complete | 稳定组 ID 与代表页证据 |
+| 4. Server integration | complete | 候选/分组接入，自动保存关闭 |
+| 5. Atomic group save | complete | 一次人工保存应用整组 |
+| 6. Import-time grouping | complete | 导入自动分组与幂等重跑 |
+| 7. Strict evaluation adapter | complete | 结构化结果接现有显式 policy 门禁 |
+| 8. Verification/handoff | complete | 全量验证、API 契约和安全审计 |
+
+边界：不修改 `web/app.js`/`web/app.css`，不访问正式 `workspace_data`，不新增依赖，不启用 `system-auto`。
+
 ## Goal
 
 在不接触正式 `workspace_data` 的前提下，维护页面类型（XXX）、细节类型（YYY）、既有分页命名体系复用、置信度、黄金评测集、精确识别自动保存、待确认降级、人工优先和分类记忆。
