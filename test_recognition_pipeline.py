@@ -582,8 +582,11 @@ class RecognitionPipelineTests(unittest.TestCase):
         candidate_groups = [group for group in result["groups"] if group["candidate_label"]]
         self.assertGreater(len(candidate_groups), 0)
         self.assertIn("效果图页", {group["candidate_label"] for group in candidate_groups})
-        self.assertIn("方案拼贴-衣帽间", {group["candidate_label"] for group in candidate_groups})
         self.assertIn("饰品分析-衣帽间", {group["candidate_label"] for group in candidate_groups})
+        analysis_only_group = next(group for group in result["groups"] if 4 in group["slide_numbers"])
+        self.assertEqual(analysis_only_group["role"], "collage")
+        self.assertEqual(analysis_only_group["space"], "衣帽间")
+        self.assertEqual(analysis_only_group["candidate_label"], "")
         self.assertEqual(project["slides"][5]["classification"]["label"], "待确认")
         self.assertNotIn("classification_candidate", project["slides"][5])
         self.assertEqual(manual_slide, manual_before)

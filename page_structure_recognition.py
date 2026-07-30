@@ -32,6 +32,16 @@ SPACE_TERMS = {
     "青年房": ("青年房", "青年卧室", "youth room", "young adult room"),
 }
 
+SPACE_BOUNDARY_TERMS = {
+    "玄关": ("玄关",),
+    "入口": ("入口", "entrance"),
+    "走道": ("走道", "hallway"),
+    "过道": ("过道", "corridor"),
+    "门厅": ("门厅",),
+    "储物间": ("储物间", "storage"),
+    "阳台": ("阳台", "balcony"),
+}
+
 ANALYSIS_ROLE_BY_KEY = {
     "accessory": "accessory",
     "back": "back",
@@ -114,6 +124,25 @@ def _unknown_space_heading(value: str) -> str:
     english_room = re.search(r"\b(?:room|bedroom|bathroom|closet|lounge|study)\b", normalized)
     chinese_room = re.search(r"(?:房|室|厅|间)$", first_line)
     return first_line[:80] if english_room or chinese_room else ""
+
+
+def _title_space(value: str, terms_by_space: dict[str, tuple[str, ...]]) -> str:
+    combined_terms = {
+        space: tuple(terms)
+        for space, terms in terms_by_space.items()
+    }
+    for space, terms in SPACE_BOUNDARY_TERMS.items():
+        combined_terms[space] = tuple(dict.fromkeys((*combined_terms.get(space, ()), *terms)))
+
+    lines = [line.strip() for line in str(value or "").splitlines() if line.strip()]
+    for line in lines[:TITLE_LINE_LIMIT]:
+        controlled_space = _priority_semantic_match(line, combined_terms)
+        if controlled_space:
+            return controlled_space
+        unknown_space = _unknown_space_heading(line)
+        if unknown_space:
+            return unknown_space
+    return ""
 
 
 def _slide_title_context(slide: dict) -> str:
@@ -264,9 +293,9 @@ def recognize_page_structure(slides: list[dict], catalog: dict) -> list[dict]:
         role = str(alias_parts.get("role") or title_role or analysis_role or _semantic_match(text, ROLE_TERMS))
         explicit_space = str(
             alias_parts.get("space")
-            or _priority_semantic_match(title_context, catalog.get("space_terms") or {})
-            or _unknown_space_heading(title_context)
+            or _title_space(title_context, catalog.get("space_terms") or {})
         )
+        role_is_explicit = bool(alias_parts.get("role") or title_role)
         proposed_chapter = _decision_chapter(role, current_chapter)
         conflict = False
 
@@ -291,7 +320,7 @@ def recognize_page_structure(slides: list[dict], catalog: dict) -> list[dict]:
 
         space = current_space if current_chapter == "spaces" else ""
         candidate_label = ""
-        if not conflict and role:
+        if not conflict and role and role_is_explicit:
             candidate_label = str((catalog.get("labels_by_role_space") or {}).get(role, {}).get(space, ""))
             if not candidate_label:
                 candidate_label = str((catalog.get("fixed_labels_by_role") or {}).get(role, ""))
