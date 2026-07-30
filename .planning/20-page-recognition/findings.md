@@ -54,6 +54,13 @@ The route validates the existing prefix and batch under `LIBRARY_WRITE_LOCK`, ap
 
 Final verification evidence: Python 158/158, focused structured evaluation 24/24, Tasks 4-6 recognition suite 50/50, all Node regressions 5/5, Python/JavaScript syntax checks, CLI hash check, and `git diff --check` passed. Automatic saving and production policy remain disabled; formal `workspace_data` was not read or modified.
 
+## 2026-07-30 Regression: same-project page memory content reuse
+
+- Root cause from isolated evidence: `apply_page_classification_memory()` excludes the target project in position matching, but its content `ranked` comprehension iterates over all memory records without the same `project_id` exclusion.
+- The regression fixture will put an exact-match `封底` memory record from the target project before a valid cross-project `故事线-主题` record. Expected behavior is cross-project reuse; the target project record must never be selected by content matching.
+- TDD RED: the focused test fails with actual `封底` versus expected cross-project `故事线-主题`, confirming the content branch is the faulty path rather than fixture setup.
+- TDD GREEN: content ranking now excludes memory records whose `project_id` equals the target project, matching the existing position branch; the focused regression and full recognition pipeline both pass while cross-project reuse remains intact.
+
 ## 2026-07-30 结构化页面分类实施基线
 
 - 已确认设计：`docs/superpowers/specs/2026-07-30-structured-page-classification-design.md`。

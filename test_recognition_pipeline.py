@@ -889,6 +889,50 @@ class RecognitionPipelineTests(unittest.TestCase):
         self.assertTrue(all(slide["classification"]["source"] == "memory" for slide in project["slides"]))
         self.assertTrue(all(slide["classification_memory_match"] == "position" for slide in project["slides"]))
 
+    def test_content_memory_excludes_target_project_but_keeps_cross_project_memory(self):
+        target_project = {"id": "target", "slide_count": 1, "style": "现代", "slides": []}
+        source_project = {"id": "source", "slide_count": 2, "style": "现代", "slides": []}
+        shared_features = {"style": "现代", "text_tokens": ["封面"], "image_count": 0, "layout_kinds": []}
+        library = {
+            "projects": [target_project, source_project],
+            "classification_memory": [
+                {
+                    "id": "target:history",
+                    "project_id": "target",
+                    "slide_number": 9,
+                    "key": "manual",
+                    "label": "封底",
+                    "features": copy.deepcopy(shared_features),
+                },
+                {
+                    "id": "source:cover",
+                    "project_id": "source",
+                    "slide_number": 9,
+                    "key": "manual",
+                    "label": "故事线-主题",
+                    "features": copy.deepcopy(shared_features),
+                },
+            ],
+        }
+        project = {
+            "id": "target",
+            "slide_count": 1,
+            "style": "现代",
+            "slides": [{
+                "number": 1,
+                "text": "封面",
+                "image_count": 0,
+                "classification": {"key": "unknown", "label": "待确认"},
+            }],
+        }
+
+        applied = apply_page_classification_memory(library, project)
+
+        self.assertEqual(applied, 1)
+        self.assertEqual(project["slides"][0]["classification"]["label"], "故事线-主题")
+        self.assertEqual(project["slides"][0]["classification_memory_id"], "source:cover")
+        self.assertEqual(project["slides"][0]["classification_memory_match"], "content")
+
     def test_different_length_import_does_not_force_page_number_memory(self):
         library = {
             "projects": [{"id": "source", "slide_count": 2}],
