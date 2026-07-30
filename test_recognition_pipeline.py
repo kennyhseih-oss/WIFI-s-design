@@ -537,6 +537,68 @@ class RecognitionPipelineTests(unittest.TestCase):
         self.assertNotIn("classification_candidate", project["slides"][1])
         self.assertTrue(project["slides"][1]["pending_group_id"])
 
+    def test_sanitized_deck_produces_candidate_groups_and_preserves_manual_pages(self):
+        library = {
+            "page_name_prefixes": [
+                {"id": "render-page", "name": "效果图页", "allow_without_suffix": True},
+                {"id": "collage", "name": "方案拼贴", "allow_without_suffix": False},
+                {"id": "accessory-analysis", "name": "饰品分析", "allow_without_suffix": False},
+            ],
+            "projects": [{
+                "id": "source",
+                "slide_count": 3,
+                "slides": [
+                    {"number": 1, "classification": {"label": "效果图页", "source": "manual"}, "manual_classification": True},
+                    {"number": 2, "classification": {"label": "方案拼贴-衣帽间", "source": "manual"}, "manual_classification": True},
+                    {"number": 3, "classification": {"label": "饰品分析-衣帽间", "source": "manual"}, "manual_classification": True},
+                ],
+            }],
+            "classification_memory": [],
+            "assets": [],
+        }
+        manual_slide = {
+            "number": 1,
+            "text": "用户人工保存",
+            "manual_classification": True,
+            "classification": {"key": "manual", "label": "方案拼贴-衣帽间", "source": "manual", "confidence": 1.0},
+        }
+        project = {
+            "id": "sanitized-target",
+            "slide_count": 6,
+            "style": "现代",
+            "slides": [
+                manual_slide,
+                {"number": 2, "text": "LIVING ROOM RENDERINGS", "classification_analysis": {"key": "render", "confidence": 0.95}},
+                {"number": 3, "text": "MASTER BEDROOM RENDERINGS", "classification_analysis": {"key": "render", "confidence": 0.95}},
+                {"number": 4, "text": "CLOAKROOM\nWARDROBE STORAGE", "classification_analysis": {"key": "collage", "confidence": 0.92}},
+                {"number": 5, "text": "CLOAKROOM\nACCESSORY NOTES", "classification_analysis": {"key": "accessory", "confidence": 0.92}},
+                {"number": 6, "text": "STUDY ROOM\nMOODBOARD", "classification_analysis": {"key": "collage", "confidence": 0.92}},
+            ],
+        }
+        manual_before = copy.deepcopy(manual_slide)
+
+        result = recognize_existing_project_page_names(library, project)
+
+        candidate_groups = [group for group in result["groups"] if group["candidate_label"]]
+        self.assertGreater(len(candidate_groups), 0)
+        self.assertIn("效果图页", {group["candidate_label"] for group in candidate_groups})
+        self.assertIn("方案拼贴-衣帽间", {group["candidate_label"] for group in candidate_groups})
+        self.assertIn("饰品分析-衣帽间", {group["candidate_label"] for group in candidate_groups})
+        self.assertEqual(project["slides"][5]["classification"]["label"], "待确认")
+        self.assertNotIn("classification_candidate", project["slides"][5])
+        self.assertEqual(manual_slide, manual_before)
+        self.assertFalse(result["automatic_saving_enabled"])
+        self.assertTrue(all(set(group) == {
+            "group_id",
+            "chapter",
+            "role",
+            "space",
+            "candidate_label",
+            "representative_slide_number",
+            "slide_numbers",
+            "evidence_summary",
+        } for group in result["groups"]))
+
     def test_save_page_name_group_applies_one_name_to_all_unchanged_members(self):
         library, project, slides = pending_group_fixture()
 

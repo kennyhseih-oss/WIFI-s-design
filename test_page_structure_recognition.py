@@ -31,6 +31,118 @@ class PageStructureRecognitionTests(unittest.TestCase):
         self.assertEqual(set(catalog["labels"]), {"效果图页-客厅", "饰品分析-客厅"})
         self.assertNotIn("效果图页-主卧", catalog["labels"])
 
+    def test_fixed_render_label_is_safe_fallback_across_spaces(self):
+        prefixes = [
+            {"id": "render-page", "name": "效果图页", "allow_without_suffix": True},
+            {"id": "collage", "name": "方案拼贴", "allow_without_suffix": False},
+        ]
+        labels = {
+            "效果图页",
+            "方案拼贴-客厅",
+            "方案拼贴-餐厅",
+            "方案拼贴-主卧",
+            "方案拼贴-厨房",
+            "方案拼贴-卫生间",
+        }
+        catalog = build_page_name_catalog(prefixes, [], labels)
+        slides = [
+            {"number": 1, "text": "LIVING ROOM RENDERINGS"},
+            {"number": 2, "text": "DINING ROOM RENDERINGS"},
+            {"number": 3, "text": "MASTER BEDROOM RENDERINGS"},
+            {"number": 4, "text": "KITCHEN RENDERINGS"},
+            {"number": 5, "text": "BATHROOM RENDERINGS"},
+        ]
+
+        decisions = recognize_page_structure(slides, catalog)
+
+        self.assertEqual([item["space"] for item in decisions], ["客厅", "餐厅", "主卧", "厨房", "卫生间"])
+        self.assertEqual([item["candidate_label"] for item in decisions], ["效果图页"] * 5)
+        self.assertTrue(all(item["confidence_tier"] == "exact" for item in decisions))
+
+    def test_persisted_suffixes_build_dynamic_space_catalog_with_controlled_aliases(self):
+        prefixes = [
+            {"id": "collage", "name": "方案拼贴", "allow_without_suffix": False},
+            {"id": "accessory-analysis", "name": "饰品分析", "allow_without_suffix": False},
+        ]
+        labels = {
+            "方案拼贴-多功能室",
+            "方案拼贴-女孩房",
+            "方案拼贴-衣帽间",
+            "饰品分析-次卧室",
+        }
+        catalog = build_page_name_catalog(prefixes, [], labels)
+        slides = [
+            {"number": 1, "text": "MULTIFUNCTION ROOM\nMOODBOARD"},
+            {"number": 2, "text": "SECOND BEDROOM\nSTYLING ANALYSIS"},
+            {"number": 3, "text": "GIRL'S ROOM\nCOLLAGE"},
+            {"number": 4, "text": "CLOAKROOM\nMOODBOARD"},
+        ]
+
+        decisions = recognize_page_structure(slides, catalog)
+
+        self.assertEqual(
+            [(item["space"], item["candidate_label"]) for item in decisions],
+            [
+                ("多功能室", "方案拼贴-多功能室"),
+                ("次卧室", "饰品分析-次卧室"),
+                ("女孩房", "方案拼贴-女孩房"),
+                ("衣帽间", "方案拼贴-衣帽间"),
+            ],
+        )
+
+    def test_page_head_space_wins_and_analysis_key_supplies_missing_role(self):
+        prefixes = [{"id": "accessory-analysis", "name": "饰品分析", "allow_without_suffix": False}]
+        labels = {"饰品分析-衣帽间", "饰品分析-长辈房", "饰品分析-青年房", "饰品分析-客厅"}
+        catalog = build_page_name_catalog(prefixes, [], labels)
+        slides = [
+            {
+                "number": 1,
+                "text": "CLOAKROOM\nWARDROBE STORAGE\nPRIVATE DRESSING AREA\nLIVING ROOM LIFESTYLE AND FURNITURE NOTES",
+                "classification_analysis": {"key": "accessory", "confidence": 0.91},
+            },
+            {
+                "number": 2,
+                "text": "长辈房\n安静舒适的休息区域\nLIVING ROOM FURNITURE NOTES",
+                "classification_analysis": {"key": "accessory", "confidence": 0.91},
+            },
+            {
+                "number": 3,
+                "text": "青年房\n独立学习与休息空间\nLIVING ROOM LIFESTYLE NOTES",
+                "classification_analysis": {"key": "accessory", "confidence": 0.91},
+            },
+        ]
+
+        decisions = recognize_page_structure(slides, catalog)
+
+        self.assertEqual([item["space"] for item in decisions], ["衣帽间", "长辈房", "青年房"])
+        self.assertEqual(
+            [item["candidate_label"] for item in decisions],
+            ["饰品分析-衣帽间", "饰品分析-长辈房", "饰品分析-青年房"],
+        )
+        self.assertTrue(all(item["role"] == "accessory" for item in decisions))
+        self.assertTrue(all("analysis_role" in {evidence["kind"] for evidence in item["evidence"]} for item in decisions))
+
+    def test_unregistered_space_or_low_confidence_analysis_stays_pending(self):
+        prefixes = [{"id": "collage", "name": "方案拼贴", "allow_without_suffix": False}]
+        catalog = build_page_name_catalog(prefixes, [], {"方案拼贴-客厅"})
+        slides = [
+            {"number": 1, "text": "LIVING ROOM\nMOODBOARD"},
+            {"number": 2, "text": "STUDY ROOM\nMOODBOARD"},
+            {
+                "number": 3,
+                "text": "LIVING ROOM\nDESIGN NOTES",
+                "classification_analysis": {"key": "collage", "confidence": 0.45},
+            },
+        ]
+
+        decisions = recognize_page_structure(slides, catalog)
+
+        self.assertEqual(decisions[0]["candidate_label"], "方案拼贴-客厅")
+        self.assertEqual(decisions[1]["candidate_label"], "")
+        self.assertEqual(decisions[1]["confidence_tier"], "pending")
+        self.assertEqual(decisions[2]["candidate_label"], "")
+        self.assertEqual(decisions[2]["confidence_tier"], "pending")
+
     def test_text_normalization_is_stable_for_chinese_and_english(self):
         self.assertEqual(normalize_page_text(" LIVING  ROOM / Render "), "living room render")
         self.assertEqual(normalize_page_text("客厅｜效果表现"), "客厅 效果表现")
@@ -139,6 +251,19 @@ class PageStructureRecognitionTests(unittest.TestCase):
         self.assertEqual(first[0]["representative_slide_number"], 2)
         self.assertEqual(first[1]["slide_numbers"], [7])
         self.assertNotEqual(first[0]["group_id"], first[1]["group_id"])
+        self.assertEqual(
+            set(first[0]),
+            {
+                "group_id",
+                "chapter",
+                "role",
+                "space",
+                "candidate_label",
+                "representative_slide_number",
+                "slide_numbers",
+                "evidence_summary",
+            },
+        )
 
     def test_manual_structure_evidence_is_validated_without_mutating_legacy_memory(self):
         memory = {

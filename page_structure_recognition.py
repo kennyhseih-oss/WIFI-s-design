@@ -24,7 +24,33 @@ SPACE_TERMS = {
     "主卫": ("主卫", "主卧卫生间", "master bathroom", "primary bathroom"),
     "厨房": ("厨房", "kitchen"),
     "卫生间": ("卫生间", "bathroom", "washroom"),
+    "多功能室": ("多功能室", "多功能房", "multifunction room", "multi function room", "multipurpose room"),
+    "次卧室": ("次卧", "次卧室", "second bedroom", "secondary bedroom"),
+    "女孩房": ("女孩房", "女儿房", "girl's room", "girls room", "daughter room"),
+    "衣帽间": ("衣帽间", "cloakroom", "walk in closet", "dressing room"),
+    "长辈房": ("长辈房", "老人房", "elders room", "elder room", "senior room"),
+    "青年房": ("青年房", "青年卧室", "youth room", "young adult room"),
 }
+
+ANALYSIS_ROLE_BY_KEY = {
+    "accessory": "accessory",
+    "back": "back",
+    "background": "story",
+    "brand": "brand",
+    "collage": "collage",
+    "cover": "cover",
+    "furniture": "collage",
+    "inspiration": "story",
+    "moodboard": "collage",
+    "plan": "plan",
+    "render": "render",
+    "rendering": "render",
+    "story": "story",
+    "theme": "story",
+}
+
+ANALYSIS_ROLE_MIN_CONFIDENCE = 0.8
+TITLE_LINE_LIMIT = 3
 
 ROLE_ORDER = {"render": 0, "collage": 1, "accessory": 2, "brand": 3}
 CHAPTER_ORDER = {"cover": 0, "story": 1, "plan": 2, "spaces": 3, "back": 4}
@@ -45,6 +71,75 @@ def _semantic_match(value: str, terms_by_key: dict[str, tuple[str, ...]]) -> str
         if (normalized_term := normalize_page_text(term)) and normalized_term in normalized
     ]
     return max(matches, default=(0, ""))[1]
+
+
+def _priority_semantic_match(value: str, terms_by_key: dict[str, tuple[str, ...]]) -> str:
+    normalized = normalize_page_text(value)
+    matches = []
+    for key, terms in terms_by_key.items():
+        for term in terms:
+            normalized_term = normalize_page_text(term)
+            position = normalized.find(normalized_term) if normalized_term else -1
+            if position >= 0:
+                matches.append((position, -len(normalized_term), key))
+    return min(matches, default=(0, 0, ""))[2]
+
+
+def _space_terms_from_suffixes(suffixes: list[str]) -> dict[str, tuple[str, ...]]:
+    aliases_by_space: dict[str, set[str]] = {
+        space: set(aliases)
+        for space, aliases in SPACE_TERMS.items()
+    }
+    for raw_suffix in suffixes:
+        suffix = str(raw_suffix or "").strip()
+        if not suffix:
+            continue
+        controlled_space = _semantic_match(suffix, SPACE_TERMS)
+        space = controlled_space or suffix
+        aliases = aliases_by_space.setdefault(space, set())
+        aliases.add(suffix)
+        if controlled_space:
+            aliases.update(SPACE_TERMS[controlled_space])
+    return {
+        space: tuple(sorted(aliases, key=lambda item: (normalize_page_text(item), item)))
+        for space, aliases in sorted(aliases_by_space.items())
+    }
+
+
+def _unknown_space_heading(value: str) -> str:
+    first_line = next((line.strip() for line in str(value or "").splitlines() if line.strip()), "")
+    normalized = normalize_page_text(first_line)
+    if not normalized:
+        return ""
+    english_room = re.search(r"\b(?:room|bedroom|bathroom|closet|lounge|study)\b", normalized)
+    chinese_room = re.search(r"(?:房|室|厅|间)$", first_line)
+    return first_line[:80] if english_room or chinese_room else ""
+
+
+def _slide_title_context(slide: dict) -> str:
+    lines = []
+    title = str(slide.get("title") or "").strip()
+    if title:
+        lines.extend(line.strip() for line in title.splitlines() if line.strip())
+    raw_title_lines = slide.get("title_lines")
+    if isinstance(raw_title_lines, list):
+        lines.extend(str(line or "").strip() for line in raw_title_lines if str(line or "").strip())
+    if not lines:
+        lines.extend(line.strip() for line in str(slide.get("text") or "").splitlines() if line.strip())
+    return "\n".join(lines[:TITLE_LINE_LIMIT])
+
+
+def _analysis_role(slide: dict) -> str:
+    analysis = slide.get("classification_analysis")
+    if not isinstance(analysis, dict):
+        return ""
+    try:
+        confidence = float(analysis.get("confidence", 0) or 0)
+    except (TypeError, ValueError):
+        return ""
+    if not confidence >= ANALYSIS_ROLE_MIN_CONFIDENCE:
+        return ""
+    return ANALYSIS_ROLE_BY_KEY.get(normalize_page_text(analysis.get("key")), "")
 
 
 def _split_existing_label(label: str, prefixes: list[dict]) -> tuple[dict | None, str]:
@@ -75,14 +170,21 @@ def build_page_name_catalog(
     labels = []
     labels_by_role_space: dict[str, dict[str, str]] = {}
     ambiguous_role_spaces: set[tuple[str, str]] = set()
+    fixed_labels_by_role: dict[str, str] = {}
+    ambiguous_fixed_roles: set[str] = set()
     label_parts: dict[str, dict] = {}
 
+    parsed_labels = []
     for raw_label in sorted({str(item or "").strip() for item in persisted_labels if str(item or "").strip()}):
         prefix, suffix = _split_existing_label(raw_label, valid_prefixes)
         if prefix is None:
             continue
+        parsed_labels.append((raw_label, prefix, suffix))
+
+    space_terms = _space_terms_from_suffixes([suffix for _, _, suffix in parsed_labels if suffix])
+    for raw_label, prefix, suffix in parsed_labels:
         role = _semantic_match(str(prefix.get("name") or ""), ROLE_TERMS)
-        space = _semantic_match(suffix, SPACE_TERMS) if suffix else ""
+        space = _semantic_match(suffix, space_terms) if suffix else ""
         labels.append(raw_label)
         label_parts[raw_label] = {
             "prefix_id": str(prefix.get("id") or ""),
@@ -99,6 +201,13 @@ def build_page_name_catalog(
                 ambiguous_role_spaces.add(role_space)
             elif role_space not in ambiguous_role_spaces:
                 labels_by_role_space[role][space] = raw_label
+            if not suffix and bool(prefix.get("allow_without_suffix")):
+                existing_fixed = fixed_labels_by_role.get(role)
+                if existing_fixed and existing_fixed != raw_label:
+                    fixed_labels_by_role.pop(role, None)
+                    ambiguous_fixed_roles.add(role)
+                elif role not in ambiguous_fixed_roles:
+                    fixed_labels_by_role[role] = raw_label
 
     manual_title_aliases: dict[str, str] = {}
     label_set = set(labels)
@@ -120,8 +229,10 @@ def build_page_name_catalog(
         "labels": labels,
         "prefixes_by_id": prefixes_by_id,
         "labels_by_role_space": labels_by_role_space,
+        "fixed_labels_by_role": fixed_labels_by_role,
         "label_parts": label_parts,
         "manual_title_aliases": manual_title_aliases,
+        "space_terms": space_terms,
     }
 
 
@@ -143,12 +254,19 @@ def recognize_page_structure(slides: list[dict], catalog: dict) -> list[dict]:
         if not isinstance(slide, dict) or slide.get("deleted"):
             continue
         slide_number = int(slide.get("number", 0) or 0)
-        text = str(slide.get("title") or slide.get("text") or "")
-        normalized_text = normalize_page_text(text)
-        alias_label = (catalog.get("manual_title_aliases") or {}).get(normalized_text, "")
+        text = str(slide.get("text") or "")
+        title_context = _slide_title_context(slide)
+        normalized_title = normalize_page_text(title_context)
+        alias_label = (catalog.get("manual_title_aliases") or {}).get(normalized_title, "")
         alias_parts = (catalog.get("label_parts") or {}).get(alias_label, {})
-        role = str(alias_parts.get("role") or _semantic_match(text, ROLE_TERMS))
-        explicit_space = str(alias_parts.get("space") or _semantic_match(text, SPACE_TERMS))
+        title_role = _priority_semantic_match(title_context, ROLE_TERMS)
+        analysis_role = _analysis_role(slide) if not title_role and not alias_parts.get("role") else ""
+        role = str(alias_parts.get("role") or title_role or analysis_role or _semantic_match(text, ROLE_TERMS))
+        explicit_space = str(
+            alias_parts.get("space")
+            or _priority_semantic_match(title_context, catalog.get("space_terms") or {})
+            or _unknown_space_heading(title_context)
+        )
         proposed_chapter = _decision_chapter(role, current_chapter)
         conflict = False
 
@@ -175,10 +293,16 @@ def recognize_page_structure(slides: list[dict], catalog: dict) -> list[dict]:
         candidate_label = ""
         if not conflict and role:
             candidate_label = str((catalog.get("labels_by_role_space") or {}).get(role, {}).get(space, ""))
+            if not candidate_label:
+                candidate_label = str((catalog.get("fixed_labels_by_role") or {}).get(role, ""))
 
         evidence = []
-        if role:
+        if title_role:
             evidence.append({"kind": "title_role", "value": role})
+        elif analysis_role:
+            evidence.append({"kind": "analysis_role", "value": role})
+        elif role:
+            evidence.append({"kind": "body_role", "value": role})
         if explicit_space:
             evidence.append({"kind": "title_space", "value": explicit_space})
         elif space and role in ROLE_ORDER:

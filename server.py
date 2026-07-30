@@ -2644,6 +2644,10 @@ def build_structured_page_recognition(library: dict, project: dict) -> dict:
         "slides": [
             {
                 "number": int(slide.get("number", 0) or 0),
+                "title": str(slide.get("title") or ""),
+                "title_lines": [str(item or "") for item in slide.get("title_lines", [])]
+                if isinstance(slide.get("title_lines"), list)
+                else [],
                 "text": str(slide.get("text") or ""),
                 "image_count": int(slide.get("image_count", 0) or 0),
                 "layout_signature": page_layout_signature(slide),

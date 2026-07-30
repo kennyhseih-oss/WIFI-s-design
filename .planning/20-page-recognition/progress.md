@@ -1,5 +1,20 @@
 # Progress - 20 页面识别与分类记忆
 
+## 2026-07-30 页面识别有效性返工
+
+- Baseline gate complete: clean worktree, `HEAD=1464aa8` was ancestor of `main=4b18890`; `git merge --ff-only main` advanced HEAD to `4b18890`.
+- Next: inspect only the current catalog/normalization/role-space/group functions and target tests, then add RED fixtures before production edits.
+- Pure-module inspection complete: fixed-label lookup, dynamic suffix spaces, title priority, and analysis-key role fallback are all missing; groups API shape is already correct and will be protected by tests.
+- TDD RED 1: `test_page_structure_recognition.py` ran 10 tests with 3 expected failures covering fixed render fallback, dynamic suffix spaces, and title-priority/analysis-role evidence. No production code changed.
+- Server integration points rechecked at `build_structured_page_recognition()` and the existing structured pipeline test. Next action is one sanitized-deck RED before implementation.
+- TDD RED 2: sanitized integration fixture produced 0 candidate groups as expected before the fix.
+- Target GREEN: pure structure suite 10/10 and sanitized integration fixture 1/1. Coverage includes fixed render across five spaces, dynamic multi-function/secondary-bedroom/girl/cloakroom aliases, CLOAKROOM/长辈房/青年房 title priority, unknown pending, manual protection, auto-save false, and exact group fields.
+- Joint target run: 55/56 passed; existing byte-stability test failed because `MASTER BEDROOM` inherited prior `客厅` and produced a second candidate. Root cause is isolated to space-boundary detection, not hashing or group schema.
+- TDD RED 3: sequential `LIVING ROOM` then unknown `STUDY ROOM` reproduced a false inherited `方案拼贴-客厅` candidate.
+- Final target GREEN: structure + recognition pipeline passed 57/57, including the prior byte-stability regression and unknown-space boundary.
+- Full verification: Python 165/165; `py_compile` passed for server/structure/evaluation modules; all 6 Node regressions and `web/app.js --check` passed; `git diff --check` and protected-path audit passed.
+- Delivery diff is limited to `page_structure_recognition.py`, canonical input fields in `server.py`, two Task 20 test files, and Task 20 scoped planning. No formal data, web production file, dependency, or auto-save policy changed.
+
 ## 2026-07-30 结构化页面分类 Tasks 1-8
 
 - 已加载 `using-superpowers`、`planning-with-files`、`executing-plans`、`test-driven-development`、`verification-before-completion`。
