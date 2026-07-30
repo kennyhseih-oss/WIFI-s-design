@@ -71,3 +71,6 @@
 - 内置浏览器移动视口覆盖未生效（新标签页仍为 1280x720），终端 Playwright wrapper 又因缺少 `npx` 不可用；未安装依赖。首次系统 Chrome headless 批量截图以非零状态退出且 stderr 被静默，改为检查产物并对单视口保留诊断输出，不重复原批量命令。
 - Chrome 单视口 390x844 截图有效生成于 `I:\Codex镜像\codex临时文件\mur-design-ui-assets\20260730\phase1-qa\mobile-390x844.png`；桌面截图有效生成于同目录 `desktop-1440x900.png`。移动截图工具链在 DOM 测量上仍报告错误视口，故移动验收以截图、自动化契约和静态 CSS 规则为证据，不宣称浏览器几何测量通过。
 - Phase 1 GREEN：外壳契约、既有 UI 可访问性、页面命名、组合导出、分类拖放、性能 Node 测试均通过；`web/app.js` 未修改。
+- 代码提交已创建：`2198ccc`（responsive workbench shell）。首次提交核验命令仅因 PowerShell 未转义 `HEAD^{tree}` 失败，提交未受影响；后续改用单引号 revspec 重跑。
+- Phase 1 代码提交核验通过：7 个文件，树 `7a65db3493fec7703c20e9c2182f4ac08a993b01`，`web/app.js`/正式数据均未提交；当前仅有 planning 记录待收尾提交。
+- Phase 1 结束门禁：不进入 Phase 2 Task 4；等待 Task 20 API 契约和 00 的 `web/app.js` 独占授权。

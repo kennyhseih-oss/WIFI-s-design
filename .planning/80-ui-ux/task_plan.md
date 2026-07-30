@@ -50,7 +50,7 @@
 - [x] Phase 1 Task 2：优化背景资源与单一 token 层 GREEN。
 - [x] Phase 1 Task 3：桌面/移动外壳 GREEN。
 - [x] Phase 1：Node、浏览器、可访问性与边界验证。
-- [ ] Phase 1：提交并在 Phase 2 Task 4 门禁暂停。
+- [x] Phase 1：提交并在 Phase 2 Task 4 门禁暂停。
 
 ## 风险与错误
 
@@ -61,7 +61,8 @@
 | 并行 `rg` 审查命令中的双引号被 PowerShell 误解析 | 首轮代码结构搜索未返回结果 | 改用单引号正则并拆分读取，不重复原命令 |
 | 当前分支相对 main 落后 32、领先 1 | 直接实施或自行对齐可能破坏历史/产生冲突 | 只提交本轮设计记录；等待 00 以保留历史方式对齐，禁止 rebase/reset/merge |
 | WebP 首次生成时 Python here-string 内的中文 I 盘路径被控制台转为 `?` | Pillow 无法打开源图，未生成目标文件 | 保留已验证哈希，改用 Unicode 环境变量传递绝对路径并强制检查子进程退出码；不重复内嵌路径方案 |
+| 提交核验命令中 PowerShell 解析 `HEAD^{tree}` 失败 | 首次核验未打印树哈希 | 改用单引号包裹 Git revspec；不重复未转义写法 |
 
 ## 下一步
 
-完成 Phase 1 并提交后直接回报；到 Phase 2 Task 4 门禁暂停，等待 Task 20 API 契约和 00 的 `web/app.js` 独占授权。
+Phase 1 已完成并提交；当前停在 Phase 2 Task 4 门禁，等待 Task 20 API 契约和 00 的 `web/app.js` 独占授权。不得开始 Phase 2。
