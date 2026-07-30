@@ -149,3 +149,27 @@ Node 回归使用 Codex 打包 Node 的绝对路径运行 `test_page_naming_ui.j
 | scoped findings 首次追加补丁上下文少一个空格 | 1 | 补丁被完整拒绝；读取文件尾部后用精确小补丁成功 |
 | 首次返工状态补丁引用了错误文件中的上下文 | 1 | 补丁被完整拒绝；读取 task_plan/progress 尾部后拆分精确更新 |
 | 夹具与多个旧测试的迁移补丁有一处上下文不匹配 | 1 | 补丁被完整拒绝；先迁移 JSON，再读取短测试段精确修改 |
+| 本轮首次 planning 追加补丁使用了乱码上下文 | 1 | 补丁被完整拒绝；改用 UTF-8 读取文件尾部后精确追加 |
+
+## 2026-07-30 Precision-first candidate correction
+
+| Item | Status | Scope |
+| --- | --- | --- |
+| Verify branch and clean worktree | complete | `task/20-page-recognition@f280d0c`, clean |
+| RED: analysis-only role cannot nominate | complete | Failed with unintended `饰品分析-客厅` candidate |
+| RED: explicit unknown space boundary | complete | Failed because `走道` inherited `厨房` |
+| Preserve explicit render fallback | complete | Living/master-bedroom/bathroom fixed-render preservation test stayed green |
+| Minimal recognition fix | complete | Explicit-role candidate gate plus controlled line-ordered space boundaries |
+| Full verification and handoff | complete | Target 58/58, Python 167/167, Node 6/6, compile/syntax/diff/scope gates passed |
+
+Boundaries: do not modify `web/`, dependencies, or formal `workspace_data`; keep `automatic_saving_enabled=false`.
+
+Root cause confirmed from controlled acceptance evidence: candidate emission currently does not distinguish explicit title/manual-alias roles from `classification_analysis` role hints, and the unknown-space boundary detector does not recognize several entrance/circulation/storage/balcony headings, so a previous persisted space can leak forward.
+
+Tooling note: the first `session-catchup.py` attempt used the broken system Python 3.12 and failed during interpreter startup with `SyntaxError: source code string cannot contain null bytes`. Do not retry that interpreter; use the project-configured runtime for tests.
+
+Additional pre-commit review: add one loop-based sanitized test covering all seven Chinese and five English controlled boundary terms after a kitchen page; every subcase must clear inherited space and keep `candidate_label` empty.
+
+Verification note: the first Node batch used an unset `NODE_BIN` environment variable and all six scripts plus syntax check failed before Node started. Retry once with the bundled absolute Node path reported by workspace dependencies.
+
+Final integration choice is fixed by 00: commit on the existing Task 20 branch and keep the host-managed worktree; do not merge, push, or clean it up.

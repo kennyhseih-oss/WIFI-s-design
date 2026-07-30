@@ -210,3 +210,29 @@
 - Regression investigation: same-project history exclusion exists only in the position branch of `apply_page_classification_memory()`; content ranking still sees all projects. Next action is the mandated TDD RED fixture and minimal filter.
 - Regression RED observed: `test_content_memory_excludes_target_project_but_keeps_cross_project_memory` fails because content matching selects target history label `封底`; expected cross-project `故事线-主题`.
 - Regression GREEN: minimal `project_id` filter added to content ranking; target regression plus `test_recognition_pipeline.py` passed 46/46. No automatic-saving, frontend, or formal-data behavior changed.
+
+## 2026-07-30 Precision-first candidate correction
+
+- Resumed on clean `task/20-page-recognition@f280d0c`; latest controlled acceptance evidence is sufficient, so no broad exploration or formal-data access is needed.
+- `session-catchup.py` attempt 1 hit the known broken system Python 3.12 startup (`source code string cannot contain null bytes`); the same interpreter will not be retried.
+- Scoped plan records the two confirmed roots: analysis-only roles can nominate labels, and unknown explicit space headings can inherit the previous persisted space.
+- Next action is TDD RED in sanitized Task 20 tests only; production code remains unchanged until expected failures are observed.
+- Added sanitized tests for `LIVING ROOM + legacy accessory=.86` and `SOFT DECORATION / 走道` after a kitchen page; the existing fixed-render test already covers living room, master bedroom, and bathroom headings.
+- Located the configured bundled runtimes via `PYTHON_BIN`/workspace dependencies; all tests will use that Python executable, avoiding the broken system Python.
+- TDD RED confirmed: 3 focused tests ran, 2 failed for the intended behaviors. Analysis-only accessory produced `饰品分析-客厅`, and `走道` inherited `厨房`; the explicit fixed-render test passed.
+- Minimal GREEN: candidate lookup now requires an explicit title/manual-alias role; analysis-only roles remain in pending evidence. Controlled boundary terms are resolved line-by-line before inherited space is used.
+- Focused GREEN: all 3 tests passed, including preservation of the fixed `效果图页` fallback for explicit render headings.
+- First 57-test target run exposed one obsolete fixture assertion: it still expected an analysis-only collage role to nominate `方案拼贴-衣帽间`. Production behavior correctly kept that page pending under the new contract; the fixture now asserts pending role/space evidence with an empty candidate instead.
+- Target GREEN rerun: `test_page_structure_recognition.py` plus `test_recognition_pipeline.py` passed 57/57. Existing group-field, manual-page protection, persisted-only naming, and disabled-auto-save assertions remain green.
+- Diff review confirms the implementation is limited to `page_structure_recognition.py`, two Task 20 test modules, and three scoped planning files; no server or web production file changed.
+- Full Node regression set currently contains 6 scripts: page naming, taxonomy drag, composition export, performance, accessibility, and workbench shell.
+- First full verification batch: Python 166/166 passed; Python compile and `git diff --check` passed. Node did not start because `NODE_BIN` was unset, so this is a runner invocation error rather than a test failure.
+- 00 pre-commit review requires direct loop coverage for every controlled Chinese/English space boundary; adding that sanitized test before rerunning target and full gates.
+- Added one loop-based sanitized test with 12 subcases: seven Chinese terms and five English terms. All subcases use an explicit accessory role after kitchen, prove the recognized space is not kitchen, and require an empty pending candidate.
+- Focused boundary/role/render verification passed 4/4.
+- Target suite rerun passed 58/58 after adding all boundary subcases.
+- Fresh full verification passed: Python 167/167; Python compilation; all 6 Node regressions; JavaScript syntax; and `git diff --check`.
+- Scope audit lists exactly 6 files: `page_structure_recognition.py`, two Task 20 Python tests, and three Task 20 scoped planning files. No `server.py`, `web/`, dependency, generated/protected path, or formal data changed.
+- Local contract review found no group-field/API changes. `automatic_saving_enabled=false`, persisted-only candidates, and manual/deleted-page protection remain covered by the 58-test target suite.
+- The code-review subagent step is unavailable because current collaboration governance forbids spawning agents without explicit authorization; completed the same requirement/scope/diff review locally.
+- Host-managed worktree detected (`git-dir != git-common-dir`); per 00 instruction, commit on the current Task 20 branch and keep the worktree without merge/push/cleanup.

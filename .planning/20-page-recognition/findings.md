@@ -310,3 +310,12 @@ Final verification evidence: Python 158/158, focused structured evaluation 24/24
 - 需要跳过 `manual_classification=True` 与 `deleted=True` 页面；普通 `import-memory` 页面允许重新按当前记忆推演。
 - 已实现高置信完整分析标签直通既有记忆：当 `classification_analysis.label` 已存在于 `classification_memory` 且置信度至少 0.8 时，验证完整名称后写入 `memory-label`；否则才尝试生成待审核候选。
 - 最终实现保留人工/删除页、复用既有前缀和记忆、候选不写记忆、独立于图片识别和 storage mode；按钮在同一项目内防重复并显示进行中/完成/失败状态。
+
+## 2026-07-30 Controlled acceptance: precision correction
+
+- Controlled acceptance produced three valid fixed-label render candidates and three false accessory candidates; Task 20 does not read the formal data used for that acceptance.
+- Root cause 1: candidate selection currently treats `_analysis_role()` exactly like an explicit title/manual-alias role, so a legacy `classification_analysis.key=accessory` can nominate a persisted label without title-role evidence.
+- Root cause 2: explicit entrance/circulation/storage/balcony headings are not all recognized as space boundaries, allowing the prior persisted space to leak into a later page.
+- Required invariant: analysis-derived role remains available only as a pending-group hint; candidate emission requires explicit title/manual-alias role evidence. Explicit render headings may still use the unique persisted fixed label.
+- Required boundary terms: `玄关/入口/走道/过道/门厅/储物间/阳台` and `entrance/hallway/corridor/storage/balcony`; an unpersisted boundary clears inherited space and cannot create a new label.
+- Formal service health/hash information is owned by 00 and is not used as test input. This task will use only sanitized in-memory fixtures.

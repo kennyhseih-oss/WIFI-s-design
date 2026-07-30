@@ -90,37 +90,77 @@ class PageStructureRecognitionTests(unittest.TestCase):
             ],
         )
 
-    def test_page_head_space_wins_and_analysis_key_supplies_missing_role(self):
+    def test_analysis_role_is_pending_hint_and_cannot_nominate_without_explicit_role(self):
         prefixes = [{"id": "accessory-analysis", "name": "饰品分析", "allow_without_suffix": False}]
-        labels = {"饰品分析-衣帽间", "饰品分析-长辈房", "饰品分析-青年房", "饰品分析-客厅"}
+        labels = {"饰品分析-客厅"}
         catalog = build_page_name_catalog(prefixes, [], labels)
         slides = [
             {
                 "number": 1,
-                "text": "CLOAKROOM\nWARDROBE STORAGE\nPRIVATE DRESSING AREA\nLIVING ROOM LIFESTYLE AND FURNITURE NOTES",
-                "classification_analysis": {"key": "accessory", "confidence": 0.91},
-            },
-            {
-                "number": 2,
-                "text": "长辈房\n安静舒适的休息区域\nLIVING ROOM FURNITURE NOTES",
-                "classification_analysis": {"key": "accessory", "confidence": 0.91},
-            },
-            {
-                "number": 3,
-                "text": "青年房\n独立学习与休息空间\nLIVING ROOM LIFESTYLE NOTES",
-                "classification_analysis": {"key": "accessory", "confidence": 0.91},
+                "text": "LIVING ROOM\nDESCRIPTION\nFurniture and lifestyle notes",
+                "classification_analysis": {"key": "accessory", "confidence": 0.86},
             },
         ]
 
         decisions = recognize_page_structure(slides, catalog)
 
-        self.assertEqual([item["space"] for item in decisions], ["衣帽间", "长辈房", "青年房"])
-        self.assertEqual(
-            [item["candidate_label"] for item in decisions],
-            ["饰品分析-衣帽间", "饰品分析-长辈房", "饰品分析-青年房"],
-        )
-        self.assertTrue(all(item["role"] == "accessory" for item in decisions))
-        self.assertTrue(all("analysis_role" in {evidence["kind"] for evidence in item["evidence"]} for item in decisions))
+        self.assertEqual(decisions[0]["space"], "客厅")
+        self.assertEqual(decisions[0]["role"], "accessory")
+        self.assertEqual(decisions[0]["candidate_label"], "")
+        self.assertEqual(decisions[0]["confidence_tier"], "pending")
+        self.assertIn("analysis_role", {evidence["kind"] for evidence in decisions[0]["evidence"]})
+
+    def test_explicit_unregistered_space_boundary_clears_inherited_space(self):
+        prefixes = [{"id": "accessory-analysis", "name": "饰品分析", "allow_without_suffix": False}]
+        catalog = build_page_name_catalog(prefixes, [], {"饰品分析-厨房"})
+        slides = [
+            {"number": 1, "text": "KITCHEN\n饰品分析"},
+            {
+                "number": 2,
+                "text": "SOFT DECORATION\n走道\nMaterial description",
+                "classification_analysis": {"key": "accessory", "confidence": 0.86},
+            },
+        ]
+
+        decisions = recognize_page_structure(slides, catalog)
+
+        self.assertEqual(decisions[0]["candidate_label"], "饰品分析-厨房")
+        self.assertEqual(decisions[1]["space"], "走道")
+        self.assertEqual(decisions[1]["candidate_label"], "")
+        self.assertEqual(decisions[1]["confidence_tier"], "pending")
+
+    def test_all_controlled_space_boundaries_clear_inherited_space(self):
+        prefixes = [{"id": "accessory-analysis", "name": "饰品分析", "allow_without_suffix": False}]
+        catalog = build_page_name_catalog(prefixes, [], {"饰品分析-厨房"})
+        boundaries = {
+            "玄关": "玄关",
+            "入口": "入口",
+            "走道": "走道",
+            "过道": "过道",
+            "门厅": "门厅",
+            "储物间": "储物间",
+            "阳台": "阳台",
+            "entrance": "入口",
+            "hallway": "走道",
+            "corridor": "过道",
+            "storage": "储物间",
+            "balcony": "阳台",
+        }
+
+        for heading, expected_space in boundaries.items():
+            with self.subTest(heading=heading):
+                decisions = recognize_page_structure(
+                    [
+                        {"number": 1, "text": "KITCHEN\n饰品分析"},
+                        {"number": 2, "text": f"饰品分析\n{heading}"},
+                    ],
+                    catalog,
+                )
+
+                self.assertEqual(decisions[1]["space"], expected_space)
+                self.assertNotEqual(decisions[1]["space"], "厨房")
+                self.assertEqual(decisions[1]["candidate_label"], "")
+                self.assertEqual(decisions[1]["confidence_tier"], "pending")
 
     def test_unregistered_space_or_low_confidence_analysis_stays_pending(self):
         prefixes = [{"id": "collage", "name": "方案拼贴", "allow_without_suffix": False}]
