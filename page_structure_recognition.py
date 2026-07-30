@@ -74,6 +74,7 @@ def build_page_name_catalog(
     prefixes_by_id = {str(item["id"]): item for item in valid_prefixes}
     labels = []
     labels_by_role_space: dict[str, dict[str, str]] = {}
+    ambiguous_role_spaces: set[tuple[str, str]] = set()
     label_parts: dict[str, dict] = {}
 
     for raw_label in sorted({str(item or "").strip() for item in persisted_labels if str(item or "").strip()}):
@@ -91,7 +92,13 @@ def build_page_name_catalog(
             "space": space,
         }
         if role:
-            labels_by_role_space.setdefault(role, {})[space] = raw_label
+            role_space = (role, space)
+            existing = labels_by_role_space.setdefault(role, {}).get(space)
+            if existing and existing != raw_label:
+                labels_by_role_space[role].pop(space, None)
+                ambiguous_role_spaces.add(role_space)
+            elif role_space not in ambiguous_role_spaces:
+                labels_by_role_space[role][space] = raw_label
 
     manual_title_aliases: dict[str, str] = {}
     label_set = set(labels)
@@ -209,6 +216,10 @@ def _coarse_layout_signature(slide: dict) -> str:
         "layout_kinds": layout_kinds,
     }
     return json.dumps(signature, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def page_layout_signature(slide: dict) -> str:
+    return _coarse_layout_signature(slide)
 
 
 def build_pending_groups(slides: list[dict], decisions: list[dict]) -> list[dict]:

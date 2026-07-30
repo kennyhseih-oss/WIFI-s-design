@@ -25,6 +25,14 @@ from urllib.request import Request, urlopen
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from page_structure_recognition import (
+    build_page_name_catalog,
+    build_pending_groups,
+    page_layout_signature,
+    recognize_page_structure,
+    validated_manual_structure_evidence,
+)
+
 
 BASE_DIR = Path(__file__).resolve().parent
 WEB_DIR = BASE_DIR / "web"
@@ -2103,6 +2111,26 @@ def remember_manual_classification(library: dict, project: dict, slide: dict) ->
     if page_name:
         record["prefix_id"] = page_name["prefix_id"]
         record["suffix"] = page_name["suffix"]
+        catalog = build_page_name_catalog(
+            normalize_page_name_prefixes(library),
+            [item for item in memory if isinstance(item, dict)],
+            _existing_import_page_labels(library),
+        )
+        label_parts = (catalog.get("label_parts") or {}).get(record["label"], {})
+        role = str(label_parts.get("role") or "")
+        title = str(slide.get("title") or "").strip()
+        if not title:
+            title = next((line.strip() for line in str(slide.get("text") or "").splitlines() if line.strip()), "")
+        structure_evidence = validated_manual_structure_evidence(
+            {
+                "title_aliases": [title] if title else [],
+                "chapter": role if role in {"cover", "story", "plan", "back"} else "spaces" if role else "",
+                "space": str(label_parts.get("space") or ""),
+                "role": role,
+                "layout_signature": page_layout_signature(slide),
+            }
+        )
+        record.update(structure_evidence)
     for index, existing in enumerate(memory):
         if existing.get("id") == record["id"]:
             memory[index] = record
@@ -2475,25 +2503,100 @@ def infer_page_name_candidate(library: dict, slide: dict) -> dict | None:
     }
 
 
+PAGE_STRUCTURE_RECOGNITION_VERSION = "page-structure-v1"
+
+
+def build_structured_page_recognition(library: dict, project: dict) -> dict:
+    prefixes = normalize_page_name_prefixes(library)
+    persisted_labels = _existing_import_page_labels(library)
+    memories = [item for item in library.get("classification_memory", []) if isinstance(item, dict)]
+    catalog = build_page_name_catalog(prefixes, memories, persisted_labels)
+    decisions = recognize_page_structure(project.get("slides", []), catalog)
+    groups = build_pending_groups(project.get("slides", []), decisions)
+    recognition_input = {
+        "version": PAGE_STRUCTURE_RECOGNITION_VERSION,
+        "project": {
+            "id": str(project.get("id") or ""),
+            "slide_count": int(project.get("slide_count", 0) or len(project.get("slides", []))),
+            "style": str(project.get("style") or ""),
+        },
+        "prefixes": [
+            {
+                "id": str(item.get("id") or ""),
+                "name": str(item.get("name") or ""),
+                "allow_without_suffix": bool(item.get("allow_without_suffix")),
+            }
+            for item in prefixes
+        ],
+        "persisted_labels": sorted(persisted_labels),
+        "memory": [
+            {
+                "id": str(item.get("id") or ""),
+                "label": str(item.get("label") or ""),
+                "prefix_id": str(item.get("prefix_id") or ""),
+                "suffix": str(item.get("suffix") or ""),
+                "features": copy.deepcopy(item.get("features") or {}),
+                "structure": validated_manual_structure_evidence(item),
+            }
+            for item in sorted(memories, key=lambda value: (str(value.get("id") or ""), str(value.get("label") or "")))
+        ],
+        "slides": [
+            {
+                "number": int(slide.get("number", 0) or 0),
+                "text": str(slide.get("text") or ""),
+                "image_count": int(slide.get("image_count", 0) or 0),
+                "layout_signature": page_layout_signature(slide),
+                "classification_analysis": copy.deepcopy(
+                    slide.get("classification_analysis")
+                    if isinstance(slide.get("classification_analysis"), dict)
+                    else slide.get("classification") or {}
+                ),
+                "manual_classification": _is_manual_page_classification(slide),
+                "manual_label": str((slide.get("classification") or {}).get("label") or "")
+                if _is_manual_page_classification(slide)
+                else "",
+                "deleted": bool(slide.get("deleted")),
+            }
+            for slide in sorted(project.get("slides", []), key=lambda item: int(item.get("number", 0) or 0))
+            if isinstance(slide, dict)
+        ],
+    }
+    canonical_input = json.dumps(recognition_input, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    input_sha256 = hashlib.sha256(canonical_input.encode("utf-8")).hexdigest()
+    return {
+        "version": PAGE_STRUCTURE_RECOGNITION_VERSION,
+        "decisions": decisions,
+        "groups": groups,
+        "input_sha256": input_sha256,
+        "batch_id": f"page-structure-{input_sha256[:20]}",
+        "automatic_saving_enabled": False,
+    }
+
+
 def apply_controlled_page_naming(library: dict, project: dict) -> dict:
-    result = {"memory": 0, "candidate": 0, "pending": 0}
-    candidates: list[dict] = []
+    candidates = []
+    skipped = 0
     for slide in project.get("slides", []):
         if slide.get("deleted") or _is_manual_page_classification(slide):
+            skipped += 1
             continue
-        slide["classification_analysis"] = copy.deepcopy(slide.get("classification") or {})
+        if not isinstance(slide.get("classification_analysis"), dict):
+            slide["classification_analysis"] = copy.deepcopy(slide.get("classification") or {})
         slide["classification"] = {"key": "unknown", "label": "待确认", "confidence": 0.0, "source": "controlled"}
         slide.pop("classification_candidate", None)
         slide.pop("classification_memory_id", None)
         slide.pop("classification_memory_match", None)
+        slide.pop("pending_group_id", None)
         candidates.append(slide)
 
-    result["memory"] = apply_page_classification_memory(library, project)
+    structured = build_structured_page_recognition(library, project)
+    memory_count = apply_page_classification_memory(library, project)
     approved_labels = {
         str(item.get("label") or "").strip()
         for item in library.get("classification_memory", [])
         if isinstance(item, dict) and str(item.get("label") or "").strip() not in PAGE_NAME_RESERVED_VALUES
     }
+    unresolved_numbers = set()
     for slide in candidates:
         if str((slide.get("classification") or {}).get("source") or "") == "memory":
             continue
@@ -2519,44 +2622,86 @@ def apply_controlled_page_naming(library: dict, project: dict) -> dict:
                     "suffix": page_name["suffix"],
                 }
                 slide["classification_memory_match"] = "analysis-label"
-                result["memory"] += 1
+                memory_count += 1
                 continue
-        candidate = infer_page_name_candidate(library, slide)
-        if candidate is None:
-            result["pending"] += 1
+        unresolved_numbers.add(int(slide.get("number", 0) or 0))
+
+    unresolved_decisions = [
+        decision for decision in structured["decisions"] if int(decision.get("slide_number", 0) or 0) in unresolved_numbers
+    ]
+    groups = build_pending_groups(project.get("slides", []), unresolved_decisions)
+    decisions_by_number = {
+        int(item.get("slide_number", 0) or 0): item for item in unresolved_decisions
+    }
+    groups_by_slide = {
+        int(slide_number): group
+        for group in groups
+        for slide_number in group.get("slide_numbers", [])
+    }
+    candidate_count = 0
+    pending_count = 0
+    for slide in candidates:
+        slide_number = int(slide.get("number", 0) or 0)
+        if slide_number not in unresolved_numbers:
             continue
-        if candidate["label"] in approved_labels:
-            slide["classification"] = {
-                "key": "manual",
-                "label": candidate["label"],
-                "confidence": candidate["confidence"],
-                "source": "memory-label",
-                "prefix_id": candidate["prefix_id"],
-                "prefix": candidate["prefix"],
-                "suffix": candidate["suffix"],
-            }
-            slide["classification_memory_match"] = "label"
-            result["memory"] += 1
-            continue
-        slide["classification_candidate"] = candidate
-        result["candidate"] += 1
+        decision = decisions_by_number.get(slide_number, {})
+        group = groups_by_slide.get(slide_number)
+        if group:
+            slide["pending_group_id"] = group["group_id"]
+        candidate_label = str(decision.get("candidate_label") or "")
+        if candidate_label:
+            try:
+                page_name = validate_page_name(library, label=candidate_label)
+            except ValueError:
+                page_name = None
+            if page_name is not None:
+                analysis = slide.get("classification_analysis") or {}
+                slide["classification_candidate"] = {
+                    **page_name,
+                    "confidence": float(analysis.get("confidence", 0) or 0),
+                    "confidence_tier": decision.get("confidence_tier") or "pending",
+                    "evidence": copy.deepcopy(decision.get("evidence") or []),
+                    "pending_group_id": slide.get("pending_group_id"),
+                    "review_state": "pending",
+                    "source": "system-candidate",
+                }
+                candidate_count += 1
+                continue
+        slide.pop("classification_candidate", None)
+        pending_count += 1
+
+    result = {
+        "memory": memory_count,
+        "candidate": candidate_count,
+        "pending": pending_count,
+        "skipped": skipped,
+        "batch_id": structured["batch_id"],
+        "input_sha256": structured["input_sha256"],
+        "automatic_saving_enabled": False,
+        "groups": copy.deepcopy(groups),
+    }
+    project["page_name_recognition"] = {
+        "version": structured["version"],
+        "batch_id": structured["batch_id"],
+        "input_sha256": structured["input_sha256"],
+        "automatic_saving_enabled": False,
+        "memory": memory_count,
+        "candidate": candidate_count,
+        "pending": pending_count,
+        "skipped": skipped,
+        "groups": copy.deepcopy(groups),
+    }
     return result
 
 
 def recognize_existing_project_page_names(library: dict, project: dict) -> dict:
     """Re-evaluate imported page names without inventing prefixes or remembering candidates."""
-    skipped = 0
     for slide in project.get("slides", []):
         if slide.get("deleted") or _is_manual_page_classification(slide):
-            skipped += 1
             continue
-        analysis = slide.get("classification_analysis")
-        if not isinstance(analysis, dict):
-            analysis = copy.deepcopy(slide.get("classification") or {})
-        slide["classification"] = copy.deepcopy(analysis)
-    result = apply_controlled_page_naming(library, project)
-    result["skipped"] = skipped
-    return result
+        if not isinstance(slide.get("classification_analysis"), dict):
+            slide["classification_analysis"] = copy.deepcopy(slide.get("classification") or {})
+    return apply_controlled_page_naming(library, project)
 
 
 def _existing_import_page_labels(library: dict) -> set[str]:
