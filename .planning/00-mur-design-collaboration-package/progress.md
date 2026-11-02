@@ -16,3 +16,5 @@
 - 交付后最终验证：目标契约 5/5；完整 Python 172/172；Node 7/7；Python 编译、PowerShell 解析、`git diff --check` 均通过；受保护路径忽略检查通过且 Git 跟踪数为 0。
 - README 已链接 `DEVELOPMENT.md`。当前未配置 Git remote；不会擅自创建远程仓库、上传或邀请朋友。
 - 源代码快照方式待用户选择：远程私有 Git 仓库适合持续协作，I 盘 ZIP 只适合作为一次性传递；两者都排除正式资料。
+- 已生成 I 盘源代码快照：`I:\Codex镜像\codex临时文件\mur-design-source-package-20261103-021111.zip`，40 个条目，246681 字节，SHA-256=`145D561AD50F859B93DCA43C3365A9D7086BF96970CAD19E23F61BA00E4AC138`。内容校验确认正式数据、导出、日志、备份、内部 planning 和真实 `.env` 均为 0。
+- 压缩前的 I 盘展开目录因系统递归删除防护未清理，仍位于同一临时目录；不在项目工作区，也不含正式资料。

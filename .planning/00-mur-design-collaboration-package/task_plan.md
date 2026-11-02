@@ -45,3 +45,11 @@
 | 错误 | 次数 | 处理 |
 | --- | ---: | --- |
 | 系统 Python 执行 planning catch-up 时出现 `source code string cannot contain null bytes` | 1 | 停止重复调用，改用项目现有规划文件和随附运行时；不触碰项目文件 |
+
+## 最终交付状态
+
+- [complete] 运行/开发/可选 PDF 渲染依赖分层，新增安全模板和协作开发说明。
+- [complete] 修复启动脚本对本机 Codex Python 绝对路径的依赖。
+- [complete] 目标契约 5/5、完整 Python 172/172、Node 7/7、编译和脚本解析通过。
+- [complete] I 盘生成 40 文件、246681 字节源码 ZIP；受保护资料条目为 0。
+- [pending] 私有远程仓库创建、上传和朋友邀请；当前没有 remote，须等用户指定托管平台/访问权限。
