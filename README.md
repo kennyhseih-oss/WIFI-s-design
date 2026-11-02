@@ -8,6 +8,8 @@
 
 `http://127.0.0.1:8765`
 
+新开发者请先阅读 [DEVELOPMENT.md](DEVELOPMENT.md)。它说明如何创建 `.venv`、安装 `requirements-dev.txt`、运行测试以及通过 Pull Request 协作。真实 `workspace_data`、原始方案、导出文件和 API Key 不随代码共享。
+
 ## 使用流程
 
 1. 拖入 `.pptx`、`.pptm` 或 `.pdf`，点击“储存方案”。
