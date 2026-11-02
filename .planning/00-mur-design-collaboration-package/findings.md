@@ -17,7 +17,7 @@
 
 ## 依赖初步盘点
 
-- `server.py` 使用 Pillow、python-pptx、pypdf；PDF 页面渲染路径可选导入 pypdfium2。
+- `server.py` 使用 Pillow、python-pptx、pypdf；PDF 页面渲染路径可选导入 pypdfium2。依赖因此分为基础 `requirements.txt` 与可选 `requirements-pdf-rendering.txt`。
 - `vision_worker.py` 的本地视觉模型另依赖 torch、transformers、CUDA/NVIDIA 和模型文件；当前模型路径指向本机 K 盘，不能作为普通朋友安装的基础依赖。应在文档中列为可选的本机模型环境，并把云端/基础运行与本地模型能力区分开。
 - `test_template_composition.py` 额外使用 reportlab 生成测试 PDF，属于开发/测试依赖，不是常规运行依赖。
 - 源码搜索命令的 PowerShell 通配参数 `test_*.py` 曾触发 Windows 路径语法错误；前一段搜索仍返回了所需 imports，后续改用 `rg --glob`。

@@ -13,6 +13,12 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 ```
 
+需要 PDF 原始页面渲染时，再额外运行：
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-pdf-rendering.txt
+```
+
 如果电脑没有 `py`，可以使用已安装的 `python` 命令创建虚拟环境。随后双击 `start.ps1`，或在 PowerShell 中运行它，浏览器会打开 `http://127.0.0.1:8765/`。
 
 启动脚本优先使用项目内的 `.venv`，其次使用本机 `py`/`python`，不依赖任何开发者电脑的绝对路径。第一次启动会在本机创建被 Git 忽略的 `workspace_data` 和日志文件。
@@ -42,7 +48,7 @@ py -3.12 -m venv .venv
 
 ## 可选能力
 
-基础导入、页面识别和资料库运行依赖 `requirements.txt`。本地 Qwen 视觉模型还需要 NVIDIA/CUDA、额外的 PyTorch/Transformers 运行环境和模型文件；这些文件很大且不能随代码仓库分享。没有本地模型时，可以使用项目支持的云端识别接口，但 API Key 只能在本机临时配置，不能写进代码、日志或资料库。
+基础导入、页面识别和资料库运行依赖 `requirements.txt`。PDF 原始页面渲染是可选能力，单独安装 `requirements-pdf-rendering.txt`；缺少它时仍可读取 PDF 页面文字并使用近似预览。本地 Qwen 视觉模型还需要 NVIDIA/CUDA、额外的 PyTorch/Transformers 运行环境和模型文件；这些文件很大且不能随代码仓库分享。没有本地模型时，可以使用项目支持的云端识别接口，但 API Key 只能在本机临时配置，不能写进代码、日志或资料库。
 
 ## 真实资料共同使用
 

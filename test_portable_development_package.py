@@ -10,13 +10,18 @@ class PortableDevelopmentPackageTests(unittest.TestCase):
     def test_runtime_and_development_dependency_manifests_exist(self):
         runtime = ROOT / "requirements.txt"
         development = ROOT / "requirements-dev.txt"
+        pdf_rendering = ROOT / "requirements-pdf-rendering.txt"
 
         self.assertTrue(runtime.is_file())
         self.assertTrue(development.is_file())
+        self.assertTrue(pdf_rendering.is_file())
         runtime_text = runtime.read_text(encoding="utf-8")
         development_text = development.read_text(encoding="utf-8")
-        for package in ("Pillow", "python-pptx", "pypdf", "pypdfium2"):
+        pdf_rendering_text = pdf_rendering.read_text(encoding="utf-8")
+        for package in ("Pillow", "python-pptx", "pypdf"):
             self.assertRegex(runtime_text, rf"(?mi)^\s*{re.escape(package)}(?:[<>=!~].*)?$")
+        self.assertNotIn("pypdfium2", runtime_text)
+        self.assertRegex(pdf_rendering_text, r"(?mi)^\s*pypdfium2(?:[<>=!~].*)?$")
         self.assertIn("-r requirements.txt", development_text)
         self.assertRegex(development_text, r"(?mi)^\s*reportlab(?:[<>=!~].*)?$")
 
@@ -38,7 +43,7 @@ class PortableDevelopmentPackageTests(unittest.TestCase):
         guide = ROOT / "DEVELOPMENT.md"
         self.assertTrue(guide.is_file())
         text = guide.read_text(encoding="utf-8")
-        for required in ("requirements.txt", ".venv", "workspace_data", "API Key", "Pull Request"):
+        for required in ("requirements.txt", "requirements-pdf-rendering.txt", ".venv", "workspace_data", "API Key", "Pull Request"):
             self.assertIn(required, text)
         self.assertIn("不要", text)
         self.assertIn("DEVELOPMENT.md", (ROOT / "README.md").read_text(encoding="utf-8"))
