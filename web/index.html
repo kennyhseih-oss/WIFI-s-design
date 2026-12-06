@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#171917">
   <title>Mur Design</title>
-  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/app.css?v=20261206-library-tabs">
 </head>
 <body>
   <a class="skip-link" href="#mainContent">跳到主要内容</a>
@@ -95,6 +95,11 @@
             </div>
             <button id="manageTaxonomyButton" class="ghost-button" type="button">编辑分类选项</button>
           </div>
+          <div id="assetTabs" class="asset-tabs" role="tablist" aria-label="图片资料库分区">
+            <button class="asset-tab active" type="button" role="tab" data-asset-tab="pending" aria-selected="true"><span>待确认</span><strong id="assetTabPendingCount">0</strong></button>
+            <button class="asset-tab" type="button" role="tab" data-asset-tab="classified" aria-selected="false"><span>已入库资料</span><strong id="assetTabClassifiedCount">0</strong></button>
+            <button class="asset-tab" type="button" role="tab" data-asset-tab="excluded" aria-selected="false"><span>隔离区 / 已排除</span><strong id="assetTabExcludedCount">0</strong></button>
+          </div>
           <div class="gallery-filters">
             <label class="filter-control"><span>关键词</span><input id="assetSearch" class="small-input" type="search" placeholder="名称、来源或分类"></label>
             <label class="filter-control"><span>风格</span><select id="styleFilter" class="small-select"><option value="all">全部风格</option></select></label>
@@ -103,6 +108,11 @@
               <select id="categoryFilter" class="small-select">
                 <option value="all">全部类型</option>
                 <option value="__excluded__">已排除</option>
+              </select>
+            </label>
+            <label class="filter-control"><span>具体小类</span>
+              <select id="objectTypeFilter" class="small-select">
+                <option value="all">全部小类</option>
               </select>
             </label>
             <label class="filter-control"><span>来源项目</span><select id="projectFilter" class="small-select"><option value="all">全部项目</option></select></label>
@@ -148,6 +158,6 @@
       </nav>
     </main>
   </div>
-  <script src="/static/app.js?v=20260726-variation"></script>
+  <script src="/static/app.js?v=20261206-library-tabs"></script>
 </body>
 </html>

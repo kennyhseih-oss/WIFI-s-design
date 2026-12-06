@@ -39,6 +39,7 @@ const state = {
   recognitionBatchSize: 10,
   recognitionPendingOnly: true,
   selectedAssetIds: new Set(),
+  assetTab: "pending",
   compositionTemplateProjectId: "",
   compositionPages: [],
   compositionConfirmed: false,
@@ -1766,6 +1767,23 @@ function addCompositionPage() {
   persistComposition();
 }
 
+function objectTypeOptionsForFilter(category) {
+  if (!category || category === "all" || category === "__excluded__") {
+    return [...new Set(Object.values(OBJECT_TYPES).flat().filter(Boolean))];
+  }
+  return [...(OBJECT_TYPES[category] || [])];
+}
+
+function populateObjectTypeFilter(reset = false) {
+  const objectTypeSelect = $("#objectTypeFilter");
+  const categorySelect = $("#categoryFilter");
+  if (!objectTypeSelect || !categorySelect) return;
+  const options = objectTypeOptionsForFilter(categorySelect.value);
+  const previous = reset ? "all" : (objectTypeSelect.value || "all");
+  objectTypeSelect.innerHTML = `<option value="all">全部小类</option>${options.map((item) => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join("")}`;
+  objectTypeSelect.value = !reset && options.includes(previous) ? previous : "all";
+}
+
 function populateAssetFilters() {
   const styleSelect = $("#styleFilter");
   const projectSelect = $("#projectFilter");
@@ -1782,46 +1800,82 @@ function populateAssetFilters() {
   const selectedCategory = categorySelect.value || "all";
   categorySelect.innerHTML = `<option value="all">全部类型</option>${CATEGORIES.map((category) => `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`).join("")}<option value="__excluded__">已排除</option>`;
   categorySelect.value = CATEGORIES.includes(selectedCategory) || selectedCategory === "__excluded__" ? selectedCategory : "all";
+  populateObjectTypeFilter(false);
   const selectedPageType = pageTypeSelect.value || "all";
   pageTypeSelect.innerHTML = `<option value="all">全部页面用途</option>${PAGE_TYPES.map(([key, label]) => `<option value="${key}">${escapeHtml(label)}</option>`).join("")}`;
   pageTypeSelect.value = PAGE_TYPES.some(([key]) => key === selectedPageType) ? selectedPageType : "all";
 }
 
-function filteredAssets() {
+function assetMatchesCommonFilters(asset) {
   const query = $("#assetSearch").value.trim().toLowerCase();
   const category = $("#categoryFilter").value;
+  const objectType = $("#objectTypeFilter")?.value || "all";
   const style = $("#styleFilter").value;
   const projectId = $("#projectFilter").value;
   const pageType = $("#pageTypeFilter").value;
+  const display = isReviewPending(asset) ? classificationView(asset) : asset;
+  const searchable = `${asset.style || ""} ${asset.source_name || ""} ${display.category || ""} ${display.object_type || ""} ${display.subcategory || ""} ${asset.classification_reason || ""} ${assetPageTypes(display).map((key) => PAGE_TYPES.find(([item]) => item === key)?.[1] || key).join(" ")} ${(asset.tags || []).join(" ")}`.toLowerCase();
+  const categoryMatch = category === "all" || category === "__excluded__" || (display.category || "待确认") === category;
+  const objectTypeMatch = objectType === "all" || (display.object_type || display.subcategory || "") === objectType;
+  const styleMatch = style === "all" || (asset.style || "未指定风格") === style;
+  const projectMatch = projectId === "all" || asset.project_id === projectId;
+  const pageTypeMatch = pageType === "all" || assetMatchesPageType(display, pageType);
+  return categoryMatch && objectTypeMatch && styleMatch && projectMatch && pageTypeMatch && (!query || searchable.includes(query));
+}
+
+function assetTabBucket(asset) {
+  if (isReviewPending(asset)) return "pending";
+  if (asset.excluded) return "excluded";
+  const cat = String(asset.category || "").trim();
+  return !cat || cat === "待确认" ? "pending" : "classified";
+}
+
+function updateAssetTabCounts() {
+  const counts = { pending: 0, classified: 0, excluded: 0 };
+  (state.library.assets || []).forEach((asset) => {
+    if (!assetIsStored(asset) || isStyleReferenceAsset(asset)) return;
+    counts[assetTabBucket(asset)] += 1;
+  });
+  const pendingEl = $("#assetTabPendingCount");
+  const classifiedEl = $("#assetTabClassifiedCount");
+  const excludedEl = $("#assetTabExcludedCount");
+  if (pendingEl) pendingEl.textContent = String(counts.pending);
+  if (classifiedEl) classifiedEl.textContent = String(counts.classified);
+  if (excludedEl) excludedEl.textContent = String(counts.excluded);
+  $$("[data-asset-tab]").forEach((tab) => {
+    const active = tab.dataset.assetTab === state.assetTab;
+    tab.classList.toggle("active", active);
+    tab.setAttribute("aria-selected", active ? "true" : "false");
+  });
+}
+
+function setAssetTab(tab) {
+  if (!["pending", "classified", "excluded"].includes(tab)) return;
+  state.assetTab = tab;
+  const categorySelect = $("#categoryFilter");
+  if (categorySelect && tab !== "excluded" && categorySelect.value === "__excluded__") {
+    categorySelect.value = "all";
+    populateObjectTypeFilter(true);
+  }
+  state.selectedAssetIds.clear();
+  renderAssets();
+}
+
+function filteredAssets() {
   return (state.library.assets || []).filter((asset) => {
     if (!assetIsStored(asset)) return false;
     if (isReviewPending(asset)) return false;
     if (isStyleReferenceAsset(asset)) return false;
-    const searchable = `${asset.style || ""} ${asset.source_name || ""} ${asset.category || ""} ${asset.object_type || ""} ${asset.subcategory || ""} ${assetPageTypes(asset).map((key) => PAGE_TYPES.find(([item]) => item === key)?.[1] || key).join(" ")} ${(asset.tags || []).join(" ")}`.toLowerCase();
-    const exclusionMatch = category === "__excluded__" ? asset.excluded : !asset.excluded;
-    const categoryMatch = category === "all" || category === "__excluded__" || asset.category === category;
-    const styleMatch = style === "all" || (asset.style || "未指定风格") === style;
-    const projectMatch = projectId === "all" || asset.project_id === projectId;
-    const pageTypeMatch = pageType === "all" || assetMatchesPageType(asset, pageType);
-    return exclusionMatch && categoryMatch && styleMatch && projectMatch && pageTypeMatch && (!query || searchable.includes(query));
+    if (assetTabBucket(asset) !== state.assetTab) return false;
+    return assetMatchesCommonFilters(asset);
   });
 }
 
 function pendingReviewAssets() {
-  const query = $("#assetSearch").value.trim().toLowerCase();
-  const style = $("#styleFilter").value;
-  const projectId = $("#projectFilter").value;
-  const pageType = $("#pageTypeFilter").value;
+  if (state.assetTab !== "pending") return [];
   return (state.library.assets || []).filter((asset) => {
     if (!isReviewPending(asset) || !assetIsStored(asset) || isStyleReferenceAsset(asset)) return false;
-    const display = classificationView(asset);
-    const searchable = `${asset.style || ""} ${asset.source_name || ""} ${display.category || ""} ${display.object_type || ""} ${display.subcategory || ""}`.toLowerCase();
-    const styleMatch = style === "all" || (asset.style || "未指定风格") === style;
-    const projectMatch = projectId === "all" || asset.project_id === projectId;
-    const pageTypeMatch = pageType === "all" || assetPageTypes(display).includes(pageType);
-    const category = $("#categoryFilter").value;
-    const categoryMatch = category === "all" || category === "__excluded__" || display.category === category;
-    return styleMatch && projectMatch && pageTypeMatch && categoryMatch && (!query || searchable.includes(query));
+    return assetMatchesCommonFilters(asset);
   });
 }
 
@@ -2093,18 +2147,30 @@ function closeImageViewer() {
   document.body.classList.remove("viewer-open");
 }
 
+function assetDownloadFilename(asset) {
+  const display = classificationView(asset);
+  const extMatch = String(asset.filename || asset.url || "").match(/\.[a-z0-9]+$/i);
+  const ext = extMatch ? extMatch[0] : ".png";
+  const parts = [asset.style, display.category, display.object_type || display.subcategory, `p${asset.source_page || 0}`]
+    .map((part) => String(part || "").replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^_+|_+$/g, ""))
+    .filter(Boolean);
+  return `${parts.join("_") || asset.id || "asset"}${ext}`;
+}
+
 function assetCardHtml(asset) {
   const sourcePages = assetSourcePages(asset);
   const pending = isReviewPending(asset);
   const display = classificationView(asset);
   const disabled = asset.excluded && !pending;
+  const exclusionNote = disabled && asset.classification_reason ? `<div class="asset-exclusion-reason" title="${escapeHtml(asset.classification_reason)}">${escapeHtml(asset.classification_reason)}</div>` : "";
   return `<article class="asset-card ${disabled ? "is-excluded" : ""} ${pending ? "is-review-pending" : ""}" data-asset-card="${asset.id}">
     <div class="asset-image" data-asset="${asset.id}" role="button" tabindex="0" aria-label="查看图片"><label class="asset-select-wrap" title="选择图片"><input class="asset-select" data-asset="${asset.id}" type="checkbox" ${state.selectedAssetIds.has(asset.id) ? "checked" : ""} ${disabled ? "disabled" : ""}><span></span></label><img src="${asset.url}" alt="${escapeHtml(display.category || "方案图片")}" loading="lazy"></div>
     <div class="asset-body"><div class="asset-top"><span class="asset-style">${escapeHtml(asset.style || "未指定")}</span><span class="asset-source">${escapeHtml(assetSourcePageLabel(asset))}</span>${pending ? `<span class="asset-review-badge">待保存</span>` : ""}</div>
       <div class="asset-taxonomy"><select class="asset-category" data-asset="${asset.id}" ${disabled ? "disabled" : ""}>${categoryOptions(display.category)}<option value="__exclude__">排除图片</option></select><select class="asset-object-type" data-asset="${asset.id}" ${disabled ? "disabled" : ""}>${objectTypeOptions(display.category || "待确认", display.object_type || "")}</select>${assetPageTypeMenu(display, "asset-page-type")}</div>
       <div class="asset-meta-row"><div class="asset-name" title="${escapeHtml(asset.source_name)}">${display.object_type ? `${escapeHtml(display.object_type)} · ` : display.subcategory ? `${escapeHtml(display.subcategory)} · ` : ""}${Math.round((display.category_confidence || 0) * 100)}% · ${escapeHtml(display.classification_source || "stored")}</div></div>
+      ${exclusionNote}
       ${sourcePages.length > 1 ? `<details class="asset-source-pages"><summary>出现页面 · ${sourcePages.length}</summary><div>${sourcePages.map((page) => `<button class="asset-source-page-link" data-asset="${asset.id}" data-source-page="${page}" type="button">第 ${page} 页</button>`).join("")}</div></details>` : ""}
-      <div class="asset-card-actions"><button class="asset-source-page-button" data-asset="${asset.id}" data-source-page="${sourcePages[0] || asset.source_page || ""}" type="button" title="在方案储存中查看原方案页">查看原方案页</button>${pending ? `<button class="save-classification" data-asset="${asset.id}" type="button">保存分类</button>` : disabled ? `<button class="restore-button" data-asset="${asset.id}" type="button">恢复图片</button>` : `<button class="asset-delete-button" data-asset="${asset.id}" type="button" title="删除图片">删除</button>`}</div>
+      <div class="asset-card-actions"><button class="asset-source-page-button" data-asset="${asset.id}" data-source-page="${sourcePages[0] || asset.source_page || ""}" type="button" title="在方案储存中查看原方案页">查看原方案页</button>${!disabled ? `<a class="asset-download-button" href="${asset.url}" download="${escapeHtml(assetDownloadFilename(asset))}" title="下载原图/透明 PNG">下载原图</a>` : ""}${pending ? `<button class="save-classification" data-asset="${asset.id}" type="button">保存分类</button>` : disabled ? `<button class="restore-button" data-asset="${asset.id}" type="button">恢复图片</button>` : `<button class="asset-delete-button" data-asset="${asset.id}" type="button" title="删除图片">删除</button>`}</div>
     </div>
   </article>`;
 }
@@ -2196,19 +2262,25 @@ function bindAssetCards(root = document) {
 }
 
 function renderAssets() {
+  updateAssetTabCounts();
   renderPendingReviewPanel();
   const target = $("#assetGrid");
   const assets = filteredAssets();
   const summary = $("#assetResultSummary");
   if (!assets.length) {
     summary.textContent = "0 张图片";
-    target.innerHTML = `<div class="empty-state compact"><div class="empty-icon">□</div><h4>没有符合条件的图片</h4><p>打开已储存方案并选择一种识别方式。</p></div>`;
+    const emptyHint = state.assetTab === "classified"
+      ? "还没有已分类入库的图片，请先在「待确认」中完成分类。"
+      : state.assetTab === "excluded"
+        ? "隔离区当前为空，自动拦截的碎片或手动删除的图片会出现在这里。"
+        : "没有符合条件的待确认图片。";
+    target.innerHTML = `<div class="empty-state compact"><div class="empty-icon">□</div><h4>没有符合条件的图片</h4><p>${emptyHint}</p></div>`;
     bindAssetCards();
     updateBulkToolbar();
     return;
   }
   const projectIds = new Set(assets.map((asset) => asset.project_id));
-  const groupByProject = $("#projectFilter").value === "all" && projectIds.size > 1;
+  const groupByProject = state.assetTab !== "classified" && $("#projectFilter").value === "all" && projectIds.size > 1;
   const groups = new Map();
   assets.forEach((asset) => {
     const key = groupByProject ? asset.project_id : (asset.category || "待确认");
@@ -2581,7 +2653,17 @@ $("#uploadButton").addEventListener("click", uploadFile);
 $("#refreshButton").addEventListener("click", () => loadLibrary());
 $("#pendingPageTask").addEventListener("click", openPendingPageGroups);
 $("#assetSearch").addEventListener("input", debounceAction(renderAssets));
-$("#categoryFilter").addEventListener("change", renderAssets);
+$("#categoryFilter").addEventListener("change", () => {
+  if ($("#categoryFilter").value === "__excluded__") {
+    state.assetTab = "excluded";
+  } else if (state.assetTab === "excluded") {
+    state.assetTab = "classified";
+  }
+  populateObjectTypeFilter(true);
+  renderAssets();
+});
+$("#objectTypeFilter")?.addEventListener("change", renderAssets);
+$$("[data-asset-tab]").forEach((tab) => tab.addEventListener("click", () => setAssetTab(tab.dataset.assetTab)));
 $("#pageTypeFilter").addEventListener("change", renderAssets);
 $("#styleFilter").addEventListener("change", () => { populateAssetFilters(); renderAssets(); });
 $("#projectFilter").addEventListener("change", renderAssets);

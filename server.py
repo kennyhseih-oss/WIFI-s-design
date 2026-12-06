@@ -32,6 +32,15 @@ from page_structure_recognition import (
     recognize_page_structure,
     validated_manual_structure_evidence,
 )
+from asset_intelligence import (
+    PERCEPTUAL_HASH_MAX_DISTANCE,
+    compute_dhash,
+    dhash_distance,
+    ensure_asset_perceptual_hash,
+    format_memory_prompt_hints,
+    normalized_perceptual_hash,
+    quarantine_junk_assets,
+)
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -757,11 +766,14 @@ def asset_is_stored_for_composition(asset: dict, projects_by_id: dict[str, dict]
 
 
 def prune_composition_sources(library: dict) -> bool:
+    pages = library.get("composition", [])
+    if not pages or not any(isinstance(page, dict) and page.get("sources") for page in pages):
+        return False
     assets_by_id = {str(asset.get("id")): asset for asset in library.get("assets", []) if asset.get("id")}
     projects_by_id = {str(project.get("id")): project for project in library.get("projects", []) if project.get("id")}
     page_catalog = build_page_type_catalog(library)
     changed = False
-    for page in library.get("composition", []):
+    for page in pages:
         if not isinstance(page, dict):
             continue
         page_type = str(page.get("type") or "other")
@@ -2143,14 +2155,16 @@ def remember_manual_classification(library: dict, project: dict, slide: dict) ->
 
 
 def remember_manual_asset_classification(library: dict, project: dict, asset: dict) -> None:
-    """Persist exact-image corrections so the same image is not sent back to the model."""
+    """Persist exact-image and perceptual-hash corrections so repeat/near-identical images reuse them."""
     content_hash = str(asset.get("content_hash") or "").strip()
-    if not content_hash:
+    perceptual_hash = ensure_asset_perceptual_hash(asset, ASSETS_DIR)
+    if not content_hash and not perceptual_hash:
         return
     memory = library.setdefault("asset_classification_memory", [])
     record = {
-        "id": f"asset:{content_hash}",
+        "id": f"asset:{content_hash}" if content_hash else f"asset-dhash:{perceptual_hash}",
         "content_hash": content_hash,
+        "perceptual_hash": perceptual_hash,
         "style": str(project.get("style") or "").strip(),
         "category": str(asset.get("category") or "待确认"),
         "subcategory": str(asset.get("subcategory") or "")[:120],
@@ -2170,22 +2184,43 @@ def remember_manual_asset_classification(library: dict, project: dict, asset: di
 
 def remembered_asset_result(library: dict, asset: dict, project: dict, slide: dict) -> dict | None:
     content_hash = str(asset.get("content_hash") or "").strip()
-    if not content_hash:
+    memory_items = [item for item in library.get("asset_classification_memory", []) if isinstance(item, dict)]
+    if content_hash:
+        records = [item for item in memory_items if str(item.get("content_hash") or "") == content_hash]
+        if records:
+            record = records[-1]
+            return enforce_effect_page_policy({
+                "category": str(record.get("category") or "待确认"),
+                "subcategory": str(record.get("subcategory") or "")[:120],
+                "object_type": str(record.get("object_type") or "")[:80],
+                "page_types": list(record.get("page_types") or []),
+                "confidence": 1.0,
+                "reason": "沿用已确认的图片分类",
+            }, asset, project, slide)
+    perceptual_hash = ensure_asset_perceptual_hash(asset, ASSETS_DIR)
+    if not perceptual_hash:
         return None
-    records = [
-        item for item in library.get("asset_classification_memory", [])
-        if isinstance(item, dict) and str(item.get("content_hash") or "") == content_hash
-    ]
-    if not records:
+    best_record = None
+    best_distance = PERCEPTUAL_HASH_MAX_DISTANCE + 1
+    for item in reversed(memory_items):
+        item_dhash = normalized_perceptual_hash(item.get("perceptual_hash"))
+        if not item_dhash:
+            continue
+        distance = dhash_distance(perceptual_hash, item_dhash)
+        if distance < best_distance:
+            best_distance = distance
+            best_record = item
+            if distance == 0:
+                break
+    if best_record is None:
         return None
-    record = records[-1]
     return enforce_effect_page_policy({
-        "category": str(record.get("category") or "待确认"),
-        "subcategory": str(record.get("subcategory") or "")[:120],
-        "object_type": str(record.get("object_type") or "")[:80],
-        "page_types": list(record.get("page_types") or []),
-        "confidence": 1.0,
-        "reason": "沿用已确认的图片分类",
+        "category": str(best_record.get("category") or "待确认"),
+        "subcategory": str(best_record.get("subcategory") or "")[:120],
+        "object_type": str(best_record.get("object_type") or "")[:80],
+        "page_types": list(best_record.get("page_types") or []),
+        "confidence": 0.95,
+        "reason": "沿用相似图片的已确认分类",
     }, asset, project, slide)
 
 
@@ -2207,10 +2242,11 @@ def is_manual_priority_asset(asset: dict) -> bool:
 
 
 def remember_manual_asset_exclusion(library: dict, asset: dict) -> dict | None:
-    """Record a recoverable manual exclusion preference keyed by a verified content hash."""
+    """Record a recoverable manual exclusion preference keyed by verified content hash (+ dHash)."""
     content_hash = normalized_content_hash(asset.get("content_hash"))
     if not content_hash:
         return None
+    perceptual_hash = ensure_asset_perceptual_hash(asset, ASSETS_DIR)
     source = str(asset.get("classification_source") or "manual-delete").strip()
     if source not in {"manual-delete", "manual-page-delete"}:
         source = "manual-delete"
@@ -2223,7 +2259,11 @@ def remember_manual_asset_exclusion(library: dict, asset: dict) -> dict | None:
             "decision": "exclude",
             "events": [],
         }
+        if perceptual_hash:
+            record["perceptual_hash"] = perceptual_hash
         memory.append(record)
+    elif perceptual_hash and not record.get("perceptual_hash"):
+        record["perceptual_hash"] = perceptual_hash
     event = {
         "asset_id": str(asset.get("id") or ""),
         "project_id": str(asset.get("project_id") or ""),
@@ -2280,13 +2320,23 @@ def backfill_manual_asset_exclusion_memory(library: dict) -> int:
 
 
 def remembered_asset_exclusion(library: dict, asset: dict) -> dict | None:
-    content_hash = normalized_content_hash(asset.get("content_hash"))
-    if not content_hash or is_manual_priority_asset(asset):
+    if is_manual_priority_asset(asset):
         return None
-    for record in reversed(library.get("asset_exclusion_memory", [])):
-        if not isinstance(record, dict) or record.get("decision") != "exclude":
-            continue
-        if normalized_content_hash(record.get("content_hash")) == content_hash:
+    content_hash = normalized_content_hash(asset.get("content_hash"))
+    exclusion_items = [
+        record for record in reversed(library.get("asset_exclusion_memory", []))
+        if isinstance(record, dict) and record.get("decision") == "exclude"
+    ]
+    if content_hash:
+        for record in exclusion_items:
+            if normalized_content_hash(record.get("content_hash")) == content_hash:
+                return record
+    perceptual_hash = normalized_perceptual_hash(asset.get("perceptual_hash"))
+    if not perceptual_hash:
+        return None
+    for record in exclusion_items:
+        record_dhash = normalized_perceptual_hash(record.get("perceptual_hash"))
+        if record_dhash and dhash_distance(perceptual_hash, record_dhash) <= PERCEPTUAL_HASH_MAX_DISTANCE:
             return record
     return None
 
@@ -3717,8 +3767,10 @@ def save_pptx_picture_asset(shape, path: Path, project_id: str, style: str, slid
         "excluded": False,
         "manual_target": False,
         "content_hash": hashlib.sha256(stored_blob).hexdigest(),
+        "perceptual_hash": compute_dhash(destination),
         "slide_area": round(slide_area, 6),
         "near_edge": left < 0.08 or top < 0.08 or right > 0.92 or bottom > 0.92,
+        "off_canvas": right <= 0.01 or left >= 0.99 or bottom <= 0.01 or top >= 0.99,
         "tags": [],
     }
     if grouped:
@@ -4079,6 +4131,7 @@ def extract_pptx(path: Path, project_id: str, style: str) -> tuple[list[dict], l
         else:
             slide["preview_kind"] = "approximate"
     excluded_logo_count = remove_repeated_logos(assets)
+    quarantine_junk_assets(assets, ASSETS_DIR)
     for exported in shape_exports.values():
         exported.unlink(missing_ok=True)
     return slides, assets, fonts, dominant_colors(asset_paths), excluded_logo_count
@@ -4127,6 +4180,8 @@ def extract_pdf(path: Path, project_id: str, style: str) -> tuple[list[dict], li
                     "classification_source": "stored",
                     "excluded": False,
                     "manual_target": False,
+                    "content_hash": hashlib.sha256(image.data).hexdigest(),
+                    "perceptual_hash": compute_dhash(destination),
                     "tags": [],
                 })
                 asset_paths.append(destination)
@@ -4166,7 +4221,9 @@ def extract_pdf(path: Path, project_id: str, style: str) -> tuple[list[dict], li
             renderer.close()
         except Exception:
             pass
-    return slides, assets, [], dominant_colors(asset_paths), 0
+    excluded_logo_count = remove_repeated_logos(assets)
+    quarantine_junk_assets(assets, ASSETS_DIR)
+    return slides, assets, [], dominant_colors(asset_paths), excluded_logo_count
 
 
 def process_file(path: Path, project_id: str, style: str) -> dict:
@@ -4779,7 +4836,7 @@ def normalize_vision_result(result: dict) -> dict:
     }
 
 
-def build_classification_prompt(asset: dict, project: dict, slide: dict) -> str:
+def build_classification_prompt(asset: dict, project: dict, slide: dict, library: dict | None = None) -> str:
     page_label = slide.get("classification", {}).get("label", "待确认")
     page_text = re.sub(r"\s+", " ", slide.get("text", ""))[:800]
     taxonomy = runtime_taxonomy()
@@ -4787,6 +4844,13 @@ def build_classification_prompt(asset: dict, project: dict, slide: dict) -> str:
     page_types = "、".join(label for _, label in runtime_page_type_catalog())
     object_types = "；".join(f"{category}：{'、'.join(values)}" for category, values in taxonomy.get("object_types", OBJECT_TYPE_TAXONOMY).items())
     manual_hint = "先独立识别第一张目标图片本身，再看完整方案页确认它在页面中的位置、面积和作用；页面中其他物品不能反向改变目标图片的实际类别。"
+    if library is None:
+        try:
+            library = read_library()
+        except Exception:
+            library = None
+    memory_hint = format_memory_prompt_hints(library, page_label=page_label)
+    memory_line = f"\n{memory_hint}" if memory_hint else ""
     slide_area = round(float(asset.get("slide_area", 0) or 0), 3)
     grouped = bool(asset.get("grouped_asset") or asset.get("is_composite"))
     return f"""你是软装设计方案的图片资料分类器。必须先识别第一张目标图片本身，再用第二张完整方案页做位置和作用校验；不能把页面中的其他物品当成目标图片。
@@ -4795,7 +4859,7 @@ def build_classification_prompt(asset: dict, project: dict, slide: dict) -> str:
 来源页：第 {asset.get('source_page')} 页
 页面类型：{page_label}
 页面文字：{page_text or '无'}
-人工提示：{manual_hint}
+人工提示：{manual_hint}{memory_line}
 待分类图片在本页占比：{slide_area}
 待分类图片是否贴近页面边缘：{'是' if asset.get('near_edge') else '否'}
 待分类图片是否来自组合：{'是' if grouped else '否'}
